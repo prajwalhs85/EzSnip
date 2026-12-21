@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>EzSnip — Lightweight Windows 11 Screenshot &amp; Batch Utility</title>
+  <meta name="description" content="Lightweight Windows screenshot utility that combines multiple captures into AI-readable images." />
+  <link rel="icon" type="image/svg+xml" href="assets/ezsnip-logo.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <a class="brand" href="#">
+        <img src="assets/ezsnip-logo.svg" alt="EzSnip" width="28" height="28" />
+        <span>EzSnip</span>
+      </a>
+      <div class="nav-actions">
+        <button id="themeToggle" class="btn btn-sm" type="button" aria-label="Toggle light or dark theme">Theme</button>
+        <a class="btn btn-sm" href="https://github.com/prajwalhs85/EzSnip">GitHub</a>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero glass">
+        <img class="hero-logo" src="assets/ezsnip-logo.svg" alt="EzSnip Logo" />
+        <h1>EzSnip</h1>
+        <p class="tagline">
+          Lightweight Windows 11 screenshot utility that combines multiple captures into AI-readable images.
+        </p>
+        <div class="badges">
+          <span class="badge">v1.0.4</span>
+          <span class="badge">Windows 11 x64</span>
+          <span class="badge">Native Rust + Win32</span>
+          <span class="badge">MIT License</span>
+        </div>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="https://github.com/prajwalhs85/EzSnip/releases/download/v1.0.4/EzSnip-1.0.4-Setup.exe">
+            Download Installer (.exe)
+          </a>
+          <a class="btn" href="https://github.com/prajwalhs85/EzSnip/releases/download/v1.0.4/EzSnip-v1.0.4-win64-portable.zip">
+            Download Portable (.zip)
+          </a>
+          <a class="btn" href="https://github.com/prajwalhs85/EzSnip/releases/download/v1.0.4/SHA256SUMS.txt">
+            SHA256SUMS.txt
+          </a>
+        </div>
+      </section>
+
+      <section class="section glass">
+        <h2>Capture &rarr; Combine &rarr; Share</h2>
+        <img class="illustration" src="assets/workflow.svg" alt="Capture, Combine, Share workflow illustration" />
+        <p class="caption">Illustration: Two-shortcut workflow separating batch composition (<code>Win+Shift+A</code>) from normal snips (<code>Win+Shift+S</code>).</p>
+      </section>
+
+      <section class="section glass">
+        <h2>Native Glass Interface</h2>
+        <img class="illustration" src="assets/ui-preview.svg" alt="Illustration of EzSnip capture toolbar and notification" />
+        <p class="caption">Illustration: Icon-only capture toolbar with hover tooltips and non-focus-stealing toast notification.</p>
+      </section>
+
+      <section class="section glass">
+        <h2>Built for Speed &amp; Privacy</h2>
+        <div class="grid">
+          <article class="card">
+            <h3>Batch Composition</h3>
+            <p>Press <code>Win+Shift+A</code> to append captures into Smart Grid, Vertical, or Horizontal pages and copy to clipboard automatically.</p>
+          </article>
+          <article class="card">
+            <h3>Offline Readability</h3>
+            <p>Uses <code>fast_image_resize</code> (Lanczos3) and local <code>Windows.Media.Ocr</code> to keep text crisp without cloud uploads.</p>
+          </article>
+          <article class="card">
+            <h3>Zero UI Contamination</h3>
+            <p>Captures the virtual desktop across multi-monitor DPI setups before displaying the overlay or hiding existing toasts.</p>
+          </article>
+          <article class="card">
+            <h3>100% Local &amp; Private</h3>
+            <p>No network requests, no telemetry, and no keystroke logging. History and batches stay under <code>%LOCALAPPDATA%\EzSnip</code>.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="section glass">
+        <h2>Keyboard Shortcuts</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Shortcut</th>
+              <th>Context</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><code>Win+Shift+A</code></td><td>Global</td><td>Start Batch Capture</td></tr>
+            <tr><td><code>Win+Shift+S</code></td><td>Global</td><td>Windows Snipping Tool (optional EzSnip History)</td></tr>
+            <tr><td><code>R</code> / <code>W</code> / <code>F</code> / <code>Tab</code></td><td>Overlay</td><td>Rectangle / Window / Fullscreen</td></tr>
+            <tr><td><code>N</code></td><td>Overlay (Batch)</td><td>Toggle Append vs. New Batch</td></tr>
+            <tr><td><code>S</code></td><td>Overlay</td><td>Toggle Save PNG after capture</td></tr>
+            <tr><td><code>Esc</code> / Right-Click</td><td>Overlay</td><td>Cancel without modifying batch or clipboard</td></tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>
+        EzSnip v1.0.4 &bull;
+        <a href="https://github.com/prajwalhs85/EzSnip">Source Code</a> &bull;
+        <a href="https://github.com/prajwalhs85/EzSnip/blob/main/PRIVACY.md">Privacy Policy</a> &bull;
+        <a href="https://github.com/prajwalhs85/EzSnip/blob/main/THIRD_PARTY_NOTICES.txt">Third-Party Notices</a>
+      </p>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      var btn = document.getElementById("themeToggle");
+      var root = document.documentElement;
+      btn.addEventListener("click", function () {
+        var cur = root.getAttribute("data-theme");
+        var light = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
+        var next = cur ? (cur === "dark" ? "light" : "dark") : (light ? "dark" : "light");
+        root.setAttribute("data-theme", next);
+      });
+    })();
+  </script>
+</body>
+</html>

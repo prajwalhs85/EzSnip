@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 320" width="840" height="320" role="img" aria-label="Illustration of EzSnip capture toolbar and notification">
+  <rect width="840" height="320" rx="18" fill="#10141C"/>
+  <text x="28" y="34" fill="#8B96A8" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="600">UI ILLUSTRATION — CAPTURE OVERLAY TOOLBAR &amp; NON-FOCUS-STEALING TOAST</text>
+
+  <!-- Floating Glass Toolbar -->
+  <rect x="275" y="64" width="290" height="54" rx="14" fill="#1E242E" stroke="#3B4659" stroke-width="1.5"/>
+  <!-- Active Region Button -->
+  <rect x="286" y="73" width="40" height="36" rx="8" fill="#0078D4" stroke="#38BDF8" stroke-width="2"/>
+  <path d="M299 87v-4h4M309 83h4v4M299 95v4h4M309 99h4v-4" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" fill="none"/>
+  <rect x="297" y="105" width="18" height="2.5" rx="1" fill="#FFFFFF"/>
+  <!-- Window Button -->
+  <rect x="332" y="73" width="40" height="36" rx="8" fill="#2A313D" stroke="#3B4659"/>
+  <rect x="342" y="83" width="20" height="16" rx="2" stroke="#B6C0D0" stroke-width="1.8" fill="none"/>
+  <line x1="342" y1="88" x2="362" y2="88" stroke="#B6C0D0" stroke-width="1.8"/>
+  <!-- Fullscreen Button -->
+  <rect x="378" y="73" width="40" height="36" rx="8" fill="#2A313D" stroke="#3B4659"/>
+  <path d="M390 87v-4h4M402 83h4v4M390 95v4h4M402 99h4v-4" stroke="#B6C0D0" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+  <!-- New Batch Button -->
+  <rect x="424" y="73" width="40" height="36" rx="8" fill="#2A313D" stroke="#3B4659"/>
+  <rect x="435" y="82" width="18" height="18" rx="3" stroke="#B6C0D0" stroke-width="1.8" fill="none"/>
+  <path d="M444 87v8M440 91h8" stroke="#B6C0D0" stroke-width="1.8" stroke-linecap="round"/>
+  <!-- Save PNG Button -->
+  <rect x="470" y="73" width="40" height="36" rx="8" fill="#2A313D" stroke="#3B4659"/>
+  <path d="M490 83v10m-4-4l4 4 4-4M483 98h14" stroke="#B6C0D0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <!-- Cancel Button -->
+  <rect x="516" y="73" width="40" height="36" rx="8" fill="#2A313D" stroke="#3B4659"/>
+  <path d="M530 85l12 12m0-12l-12 12" stroke="#F5F7FA" stroke-width="1.8" stroke-linecap="round"/>
+
+  <!-- Hover Tooltip -->
+  <rect x="242" y="34" width="106" height="22" rx="8" fill="#0B0E14" stroke="#3B4659"/>
+  <text x="295" y="49" text-anchor="middle" fill="#F5F7FA" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600">Rectangle (R)</text>
+
+  <!-- Toast Notification Card -->
+  <rect x="430" y="156" width="380" height="132" rx="14" fill="#1E242E" stroke="#3B4659" stroke-width="1.5"/>
+  <rect x="444" y="170" width="90" height="104" rx="8" fill="#2A313D" stroke="#3B4659"/>
+  <rect x="454" y="182" width="32" height="36" rx="3" fill="#0078D4" fill-opacity="0.35" stroke="#38BDF8"/>
+  <rect x="492" y="182" width="32" height="36" rx="3" fill="#0078D4" fill-opacity="0.35" stroke="#38BDF8"/>
+  <rect x="454" y="224" width="70" height="36" rx="3" fill="#22C55E" fill-opacity="0.25" stroke="#4ADE80"/>
+  <text x="548" y="188" fill="#F5F7FA" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700">3/15 captures • 1/1 pages</text>
+  <text x="548" y="208" fill="#4ADE80" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="600">Combined image copied</text>
+  <text x="548" y="228" fill="#A6B0C0" font-family="Segoe UI, Arial, sans-serif" font-size="12">2560 × 1440  •  428 KB PNG</text>
+  <rect x="548" y="246" width="74" height="26" rx="6" fill="#2A313D" stroke="#3B4659"/>
+  <text x="585" y="263" text-anchor="middle" fill="#F5F7FA" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">Preview</text>
+  <rect x="628" y="246" width="80" height="26" rx="6" fill="#2A313D" stroke="#3B4659"/>
+  <text x="668" y="263" text-anchor="middle" fill="#F5F7FA" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">Undo Last</text>
+  <rect x="714" y="246" width="82" height="26" rx="6" fill="#2A313D" stroke="#3B4659"/>
+  <text x="755" y="263" text-anchor="middle" fill="#F5F7FA" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">New Batch</text>
+</svg>
