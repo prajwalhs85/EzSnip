@@ -1,0 +1,22 @@
+# Build & release artifacts
+/target/
+/dist/
+*.res
+*.pdb
+
+# Local runtime state, logs, dumps, and captures
+*.log
+*.log.*
+*.dmp
+*.mdmp
+*.ini
+*.tmp
+sessions/
+batches/
+screenshots/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
