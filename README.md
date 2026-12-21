@@ -22,6 +22,15 @@
   </p>
 </div>
 
+> [!NOTE]
+> **Windows SmartScreen Notice (Unsigned Installer):** `EzSnip-1.0.4-Setup.exe` is currently unsigned, so Windows Defender SmartScreen may display an "Unknown publisher" prompt. Do **not** disable SmartScreen—verify the download against [SHA256SUMS.txt](https://github.com/prajwalhs85/EzSnip/releases/download/v1.0.4/SHA256SUMS.txt) first:
+>
+> ```powershell
+> Get-FileHash .\EzSnip-1.0.4-Setup.exe -Algorithm SHA256
+> ```
+>
+> Once the hash matches, click **More info** &rarr; **Run anyway** in the SmartScreen prompt.
+
 ---
 
 ## How It Works

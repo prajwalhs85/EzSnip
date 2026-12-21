@@ -45,6 +45,13 @@
             SHA256SUMS.txt
           </a>
         </div>
+        <aside class="notice" aria-label="SmartScreen and SHA-256 verification notice">
+          <p class="notice-title">Windows SmartScreen Notice (Unsigned Installer)</p>
+          <p>
+            <code>EzSnip-1.0.4-Setup.exe</code> is currently unsigned, so Windows SmartScreen may show an &ldquo;Unknown publisher&rdquo; prompt. Keep SmartScreen enabled: verify the checksum against <a href="https://github.com/prajwalhs85/EzSnip/releases/download/v1.0.4/SHA256SUMS.txt">SHA256SUMS.txt</a> first, then click <strong>More info</strong> &rarr; <strong>Run anyway</strong>.
+          </p>
+          <pre><code>Get-FileHash .\EzSnip-1.0.4-Setup.exe -Algorithm SHA256</code></pre>
+        </aside>
       </section>
 
       <section class="section glass">

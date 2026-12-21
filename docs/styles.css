@@ -156,6 +156,54 @@ body {
   flex-wrap: wrap;
 }
 
+.notice {
+  max-width: 720px;
+  margin: 20px auto 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-solid);
+  text-align: left;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.notice-title {
+  margin: 0 0 6px;
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: var(--text);
+}
+
+.notice p {
+  margin: 0 0 10px;
+}
+
+.notice a {
+  color: var(--accent-bright);
+  text-decoration: none;
+}
+
+.notice a:hover {
+  text-decoration: underline;
+}
+
+.notice pre {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  overflow-x: auto;
+}
+
+.notice pre code {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--text);
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
