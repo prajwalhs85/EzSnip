@@ -1,6 +1,6 @@
 [package]
 name = "EzSnip"
-version = "1.0.4"
+version = "1.1.0"
 edition = "2021"
 description = "Lightweight Windows 11 screenshot and batch capture utility"
 
@@ -13,6 +13,8 @@ version = "0.58"
 features = [
     "Media_Ocr", "Graphics_Imaging", "Storage_Streams", "Foundation_Collections", "Win32_System_WinRT", "Win32_System_ProcessStatus",
     "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_UI_Accessibility",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_Security",
@@ -35,3 +37,6 @@ opt-level = 3
 lto = "thin"
 strip = true
 
+[lib]
+name = "ezsnip_scroll"
+path = "offline/lib.rs"

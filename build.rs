@@ -319,14 +319,110 @@ fn parse_svg_polylines(svg: &str) -> Vec<Vec<(f64, f64)>> {
     polylines
 }
 
+// The approved artwork uses the same 24-unit paths plus lines and rounded
+// rectangles. Convert those primitives into paths before flattening arcs.
+fn toolbar_paths(svg: &str) -> Vec<Vec<(f64, f64)>> {
+    assert!(svg.contains("viewBox=\"0 0 24 24\"") && svg.contains("stroke-width=\"1.75\""));
+    let mut paths = Vec::new();
+    for tag in svg.split('<').skip(1) {
+        let number = |name: &str| -> f64 {
+            tag.split_once(&format!(" {name}=\""))
+                .unwrap()
+                .1
+                .split('"')
+                .next()
+                .unwrap()
+                .parse()
+                .unwrap()
+        };
+        match tag.split_whitespace().next().unwrap() {
+            "line" => paths.push(vec![
+                (number("x1"), number("y1")),
+                (number("x2"), number("y2")),
+            ]),
+            "rect" => {
+                let (x, y, r) = (number("x"), number("y"), number("rx"));
+                let (w, h) = (number("width") - 2. * r, number("height") - 2. * r);
+                let start = x + r;
+                let arc = format!("a{r} {r} 0 0 1 ");
+                let d=format!("M{start} {y}h{w}{arc}{r} {r}v{h}{arc}-{r} {r}h-{w}{arc}-{r} -{r}v-{h}{arc}{r} -{r}Z");
+                paths.extend(parse_svg_polylines(&format!("d=\"{d}\"")));
+            }
+            "circle" => {
+                let (cx, cy, r) = (number("cx"), number("cy"), number("r"));
+                let d = format!(
+                    "M{} {}a{r} {r} 0 1 0 {} 0a{r} {r} 0 1 0 -{} 0Z",
+                    cx - r,
+                    cy,
+                    2.0 * r,
+                    2.0 * r
+                );
+                paths.extend(parse_svg_polylines(&format!("d=\"{d}\"")));
+            }
+            "path" => paths.extend(parse_svg_polylines(tag)),
+            "svg" | "/svg>" => (),
+            other => panic!("Unsupported toolbar SVG element {other}"),
+        }
+    }
+    paths
+}
+
+fn write_supersampled_mask(
+    out_dir: &Path,
+    name: &str,
+    out_name: &str,
+    size: usize,
+    expected: usize,
+) {
+    let path = format!("assets/custom-icons/ezsnip-{name}.svg");
+    println!("cargo:rerun-if-changed={path}");
+    let paths = toolbar_paths(&std::fs::read_to_string(path).unwrap());
+    assert_eq!(paths.len(), expected, "{name}");
+    // Supersample the union of round-ended strokes. This also preserves
+    // the two 0.01-unit window dots that integer LineTo would erase.
+    let mut coverage = vec![0u8; size * size];
+    let step = 24.0 / size as f64;
+    for (i, alpha) in coverage.iter_mut().enumerate() {
+        let mut hits = 0;
+        for sample in 0..64 {
+            let coord = |p: usize, k: usize| (p as f64 + (k as f64 + 0.5) / 8.) * step;
+            let (x, y) = (coord(i % size, sample % 8), coord(i / size, sample / 8));
+            if paths.iter().any(|p| {
+                p.windows(2).any(|seg| {
+                    let (a, b) = seg[0];
+                    let (dx, dy) = (seg[1].0 - a, seg[1].1 - b);
+                    let t = (((x - a) * dx + (y - b) * dy) / (dx * dx + dy * dy).max(1e-12))
+                        .clamp(0., 1.);
+                    (x - a - t * dx).powi(2) + (y - b - t * dy).powi(2) <= 0.875 * 0.875
+                })
+            }) {
+                hits += 1;
+            }
+        }
+        *alpha = ((hits * 255 + 32) / 64) as u8;
+    }
+    std::fs::write(out_dir.join(format!("{out_name}.mask")), coverage).unwrap();
+}
+
+fn generate_toolbar_masks(out_dir: &Path) {
+    for (name, expected) in [
+        ("rectangle", 3),
+        ("window", 4),
+        ("fullscreen", 5),
+        ("scroll-capture", 6),
+        ("new-batch", 4),
+        ("save-png", 3),
+        ("close", 2),
+    ] {
+        write_supersampled_mask(out_dir, name, name, 20, expected);
+    }
+    write_supersampled_mask(out_dir, "settings", "settings", 22, 2);
+}
+
 fn generate_tabler_icons(out_dir: &Path) {
     let icons = [
-        ("CROP", "crop.svg"),
-        ("APP_WINDOW", "app-window.svg"),
-        ("MAXIMIZE", "maximize.svg"),
         ("SQUARE_PLUS", "square-plus.svg"),
         ("DOWNLOAD", "download.svg"),
-        ("X", "x.svg"),
         ("EYE", "eye.svg"),
         ("LAYOUT_GRID", "layout-grid.svg"),
         ("ARROW_BACK_UP", "arrow-back-up.svg"),
@@ -362,6 +458,7 @@ fn main() {
 
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
     generate_tabler_icons(&out_dir);
+    generate_toolbar_masks(&out_dir);
 
     let pkg_ver = env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "1.0.4".to_string());
     let secs = SystemTime::now()

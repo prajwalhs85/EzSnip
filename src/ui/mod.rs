@@ -1,4 +1,5 @@
 pub mod collection_window;
+mod focus;
 pub mod icons;
 pub mod notification;
 pub mod overlay;

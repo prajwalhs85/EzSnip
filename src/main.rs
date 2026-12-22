@@ -7,6 +7,7 @@ mod collection;
 mod compose;
 mod hotkey;
 mod logger;
+mod scroll;
 mod settings;
 mod ui;
 
@@ -41,14 +42,15 @@ use crate::logger::{log_error, log_info};
 use crate::settings::{AppSettings, CompositionPrefs};
 use crate::ui::collection_window::{
     CollectionTab, CollectionWindowManager, BATCH_UI_LAYOUT_GRID, BATCH_UI_LAYOUT_HORIZ,
-    BATCH_UI_LAYOUT_VERT, BATCH_UI_NEW, BATCH_UI_UNDO, WM_BATCH_UI_ACTION, WM_COLLECTION_CHANGED,
+    BATCH_UI_LAYOUT_VERT, BATCH_UI_NEW, BATCH_UI_OPEN_BATCH_LIMIT, BATCH_UI_OPEN_SETTINGS,
+    BATCH_UI_UNDO, WM_BATCH_UI_ACTION, WM_COLLECTION_CHANGED,
 };
 use crate::ui::notification::{
     NotificationContent, NotificationManager, NOTIFY_ACTION_COLLECTION, NOTIFY_ACTION_NEW_BATCH,
     NOTIFY_ACTION_PREVIEW, NOTIFY_ACTION_SAVE, NOTIFY_ACTION_UNDO_BATCH, WM_NOTIFICATION_ACTION,
 };
 use crate::ui::overlay::{run_capture_overlay, CaptureMode};
-use crate::ui::settings_window::{SettingsWindowManager, WM_SETTINGS_APPLIED};
+use crate::ui::settings_window::{SettingsWindowManager, SECTION_LIMITS, WM_SETTINGS_APPLIED};
 use crate::ui::theme::{Theme, UiConfig};
 use crate::ui::tray::{
     save_png_dialog, show_tray_menu, to_wide_null, TrayIcon, IDM_ABOUT, IDM_CAPTURE_BATCH,
@@ -132,6 +134,7 @@ struct AppState {
     hotkey_available: bool,
     last_capture: Option<CapturedImage>,
     capturing: bool,
+    scroll: Option<scroll::Session>,
     theme: Theme,
     settings: AppSettings,
     collection: Rc<RefCell<SessionCollection>>,
@@ -150,6 +153,11 @@ impl AppState {
         })?;
 
         let settings = AppSettings::load(&AppSettings::default_path());
+        if settings.launch_at_startup {
+            if let Err(e) = settings::sync_windows_startup(true) {
+                log_error("startup", &format!("Failed to sync Windows startup: {e}"));
+            }
+        }
 
         let (hook, hotkey_available) =
             if settings.intercept_win_shift_s || settings.intercept_win_shift_a {
@@ -193,7 +201,8 @@ impl AppState {
             hotkey_available,
             last_capture: None,
             capturing: false,
-            theme: Theme::from_system(),
+            scroll: None,
+            theme: Theme::from_settings(&settings),
             settings,
             collection: Rc::new(RefCell::new(collection)),
             batch: Rc::new(RefCell::new(batch)),
@@ -297,7 +306,7 @@ impl AppState {
         let capture_res =
             (|| -> Result<(Option<crate::ui::overlay::CaptureResult>, CaptureMode), String> {
                 let snapshot = capture_virtual_screen()?;
-                run_capture_overlay(snapshot, mode, false)
+                run_capture_overlay(snapshot, mode, None, self.theme)
             })();
 
         hotkey::set_capture_active(false);
@@ -397,12 +406,25 @@ impl AppState {
         let capture_res =
             (|| -> Result<(Option<crate::ui::overlay::CaptureResult>, CaptureMode), String> {
                 let snapshot = capture_virtual_screen()?;
-                run_capture_overlay(snapshot, mode, true)
+                let count = self.batch.borrow().len();
+                run_capture_overlay(
+                    snapshot,
+                    mode,
+                    Some((count, self.settings.max_batch_items)),
+                    self.theme,
+                )
             })();
 
         hotkey::set_capture_active(false);
         self.capturing = false;
 
+        self.finish_batch_overlay(capture_res);
+    }
+
+    fn finish_batch_overlay(
+        &mut self,
+        capture_res: Result<(Option<ui::overlay::CaptureResult>, CaptureMode), String>,
+    ) {
         match capture_res {
             Err(e) => {
                 log_error("capture", &e);
@@ -431,6 +453,10 @@ impl AppState {
                         message: "Press N or New Batch to archive and start a new batch."
                             .to_string(),
                     });
+                    return;
+                }
+                if let Some(rect) = captured.scroll {
+                    self.start_scroll(rect, captured.image, new_batch, self.theme);
                     return;
                 }
                 log_info(
@@ -543,6 +569,9 @@ impl AppState {
     }
 
     fn handle_compose_done(&mut self, output: ComposeJobOutput) {
+        self.publish_composition(output, false);
+    }
+    fn publish_composition(&mut self, output: ComposeJobOutput, copied: bool) {
         let current_gen = self.batch.borrow().generation();
         if !should_accept_compose_result(
             self.compose_job_seq,
@@ -574,7 +603,16 @@ impl AppState {
                 let Some(first_page) = comp.pages.first() else {
                     return;
                 };
-                let (clipboard_ok, clipboard_status) = if output.copy_clipboard
+                let (clipboard_ok, clipboard_status) = if copied {
+                    (
+                        true,
+                        if comp.pages.len() > 1 {
+                            format!("Only page 1 of {} copied", comp.pages.len())
+                        } else {
+                            "Copied to clipboard".into()
+                        },
+                    )
+                } else if output.copy_clipboard
                     && unsafe { GetClipboardSequenceNumber() } != output.clipboard_seq
                 {
                     (false, "Clipboard changed • copy in Batch".into())
@@ -604,7 +642,7 @@ impl AppState {
                 let height = first_page.height;
                 let png_bytes = comp.png[0].len();
                 let page_count = comp.pages.len();
-                let batch_count = comp.total_items;
+                let batch_count = self.batch.borrow().len();
 
                 *self.latest_composition.borrow_mut() = Some(comp);
                 self.collection_window.refresh_if_open(
@@ -632,6 +670,7 @@ impl AppState {
     }
 
     fn undo_last_batch(&mut self) {
+        self.notifications.hide();
         let Some(removed) = self.batch.borrow_mut().undo_last() else {
             return;
         };
@@ -662,6 +701,7 @@ impl AppState {
     }
 
     fn new_batch(&mut self, retain: bool) {
+        self.notifications.hide();
         log_info("batch", "New Batch entered; starting archive");
         // Drop RefMut before reading generation or calling any window APIs.
         let result = if retain {
@@ -780,17 +820,24 @@ impl AppState {
     }
 
     fn open_settings(&mut self) {
+        self.open_settings_section(0);
+    }
+
+    fn open_settings_section(&mut self, section: usize) {
         let comp_prefs = CompositionPrefs::load(&CompositionPrefs::default_path());
-        self.settings_window.open_or_focus(
+        self.settings_window.open_or_focus_section(
             self.hwnd,
             self.theme,
             self.settings.clone(),
             comp_prefs,
+            section,
         );
     }
 
     fn apply_settings(&mut self) {
+        self.notifications.hide();
         self.settings = AppSettings::load(&AppSettings::default_path());
+        self.theme = Theme::from_settings(&self.settings);
         let pruned = self
             .collection
             .borrow_mut()
@@ -811,6 +858,7 @@ impl AppState {
     }
 
     fn cleanup(&mut self) {
+        self.scroll.take();
         self.hook = None;
         self.notifications.hide();
         self.collection_window.close();
@@ -957,8 +1005,15 @@ unsafe extern "system" fn main_wnd_proc(
         }
         return DefWindowProcW(hwnd, msg, wparam, lparam);
     }
+    // EmptyClipboard can synchronously notify this owner during a scroll commit.
+    if msg == windows::Win32::UI::WindowsAndMessaging::WM_DESTROYCLIPBOARD {
+        return DefWindowProcW(hwnd, msg, wparam, lparam);
+    }
     let app = &mut *ptr;
 
+    if app.scroll.is_some() && app.scroll_message(msg, wparam.0) {
+        return LRESULT(0);
+    }
     match msg {
         WM_HOTKEY_TRIGGER => {
             app.start_normal_capture(app.settings.last_capture_mode);
@@ -1016,6 +1071,8 @@ unsafe extern "system" fn main_wnd_proc(
                 BATCH_UI_LAYOUT_GRID => app.set_batch_layout(BatchLayout::SmartGrid),
                 BATCH_UI_LAYOUT_VERT => app.set_batch_layout(BatchLayout::Vertical),
                 BATCH_UI_LAYOUT_HORIZ => app.set_batch_layout(BatchLayout::Horizontal),
+                BATCH_UI_OPEN_SETTINGS => app.open_settings(),
+                BATCH_UI_OPEN_BATCH_LIMIT => app.open_settings_section(SECTION_LIMITS),
                 _ => {}
             }
             LRESULT(0)
@@ -1029,7 +1086,7 @@ unsafe extern "system" fn main_wnd_proc(
             LRESULT(0)
         }
         WM_SETTINGCHANGE => {
-            app.theme = Theme::from_system();
+            app.theme = Theme::from_settings(&app.settings);
             app.collection_window.refresh_if_open(
                 app.theme,
                 app.settings.batch_layout,
@@ -1152,28 +1209,7 @@ fn new_batch_dispatch_from_both_windows() {
             None,
         )
         .unwrap();
-        let mut app = Box::new(AppState {
-            hwnd,
-            tray: None,
-            hook: None,
-            hotkey_available: false,
-            last_capture: None,
-            capturing: false,
-            theme: Theme::from_system(),
-            settings: AppSettings::default(),
-            collection: Rc::new(RefCell::new(
-                SessionCollection::open_or_create(base.join("history"), 10, 32, 32, None).unwrap(),
-            )),
-            batch: Rc::new(RefCell::new(
-                BatchStore::open_or_create(base.clone()).unwrap(),
-            )),
-            latest_composition: Rc::new(RefCell::new(None)),
-            compose_job_seq: 0,
-            notifications: NotificationManager::new(),
-            collection_window: CollectionWindowManager::new(),
-            settings_window: SettingsWindowManager::new(),
-        });
-        SetWindowLongPtrW(hwnd, GWLP_USERDATA, (&mut *app as *mut AppState) as isize);
+        let mut app = test_app(hwnd, &base);
         for (i, id) in [WM_NOTIFICATION_ACTION, WM_BATCH_UI_ACTION]
             .into_iter()
             .enumerate()
@@ -1291,4 +1327,69 @@ fn lowering_batch_limit_never_deletes_existing_captures_and_stays_independent_of
     assert_eq!(batch.len(), 8);
 
     let _ = std::fs::remove_dir_all(&root);
+}
+#[cfg(test)]
+unsafe fn test_app(hwnd: HWND, base: &std::path::Path) -> Box<AppState> {
+    let mut app = Box::new(AppState {
+        hwnd,
+        tray: None,
+        hook: None,
+        hotkey_available: false,
+        last_capture: None,
+        capturing: false,
+        scroll: None,
+        theme: Theme::from_system(),
+        settings: AppSettings::default(),
+        collection: Rc::new(RefCell::new(
+            SessionCollection::open_or_create(base.join("history"), 10, 32, 32, None).unwrap(),
+        )),
+        batch: Rc::new(RefCell::new(
+            BatchStore::open_or_create(base.to_path_buf()).unwrap(),
+        )),
+        latest_composition: Rc::new(RefCell::new(None)),
+        compose_job_seq: 0,
+        notifications: NotificationManager::new(),
+        collection_window: CollectionWindowManager::new(),
+        settings_window: SettingsWindowManager::new(),
+    });
+    SetWindowLongPtrW(hwnd, GWLP_USERDATA, (&mut *app as *mut AppState) as isize);
+
+    app
+}
+#[test]
+fn internal_drag_starts_deferred_scroll_session() {
+    use windows::Win32::UI::WindowsAndMessaging::HWND_MESSAGE;
+    let base = std::env::temp_dir().join(format!("ez-scroll-dispatch-{}", std::process::id()));
+    unsafe {
+        let hwnd = CreateWindowExW(
+            Default::default(),
+            windows::core::w!("STATIC"),
+            None,
+            Default::default(),
+            0,
+            0,
+            0,
+            0,
+            HWND_MESSAGE,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        let mut app = test_app(hwnd, &base);
+        app.settings.last_capture_mode = CaptureMode::Window;
+        for cycle in 0..6 {
+            let result = ui::overlay::queued_scroll_drag(cycle);
+            assert!(result.new_batch);
+            app.finish_batch_overlay(Ok((Some(result), CaptureMode::Window)));
+            assert!(app.capturing && app.scroll.is_some());
+            assert!(app.batch.borrow().is_empty());
+            scroll::exercise_finish(&mut app, cycle % 2 == 0);
+            assert!(!app.capturing && app.scroll.is_none());
+        }
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+        drop(app);
+        DestroyWindow(hwnd).unwrap();
+    }
+    std::fs::remove_dir_all(base).unwrap();
 }

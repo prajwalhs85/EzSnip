@@ -28,7 +28,7 @@ use crate::ui::icons::{
     draw_tabler_icon, ICON_ARROW_BACK_UP, ICON_DOWNLOAD, ICON_EYE, ICON_LAYOUT_GRID,
     ICON_SQUARE_PLUS,
 };
-use crate::ui::theme::{apply_native_window_theme, Theme, UiConfig};
+use crate::ui::theme::{apply_toast_theme, Theme, UiConfig};
 use crate::ui::tray::to_wide_null;
 
 fn format_file_size(bytes: usize) -> String {
@@ -50,7 +50,7 @@ unsafe fn draw_toast_icon(hdc: HDC, id: usize, x: i32, y: i32, color: COLORREF) 
         BTN_NEW_BATCH => ICON_SQUARE_PLUS,
         _ => return,
     };
-    draw_tabler_icon(hdc, icon, x, y, 11, 1, color);
+    draw_tabler_icon(hdc, icon, x, y, 14, 1, color);
 }
 
 pub const WM_NOTIFICATION_ACTION: u32 = WM_APP + 10;
@@ -220,15 +220,15 @@ impl ToastState {
 
         match content {
             NotificationContent::Success { .. } => {
-                let btn_y = h - 34;
-                let btn_h = 24;
+                let btn_y = h - 40;
+                let btn_h = 28;
                 buttons.push(ToastButton {
                     id: BTN_PREVIEW,
                     label: "Preview",
                     rect: RECT {
                         left: 112,
                         top: btn_y,
-                        right: 178,
+                        right: 184,
                         bottom: btn_y + btn_h,
                     },
                 });
@@ -236,9 +236,9 @@ impl ToastState {
                     id: BTN_SAVE,
                     label: "Save",
                     rect: RECT {
-                        left: 184,
+                        left: 186,
                         top: btn_y,
-                        right: 242,
+                        right: 248,
                         bottom: btn_y + btn_h,
                     },
                 });
@@ -246,7 +246,7 @@ impl ToastState {
                     id: BTN_COLLECTION,
                     label: "Collection",
                     rect: RECT {
-                        left: 248,
+                        left: 250,
                         top: btn_y,
                         right: w - 12,
                         bottom: btn_y + btn_h,
@@ -254,15 +254,15 @@ impl ToastState {
                 });
             }
             NotificationContent::BatchSuccess { page_count, .. } => {
-                let btn_y = h - 34;
-                let btn_h = 24;
+                let btn_y = h - 40;
+                let btn_h = 28;
                 buttons.push(ToastButton {
                     id: BTN_PREVIEW,
                     label: if page_count > 1 { "Pages" } else { "Preview" },
                     rect: RECT {
                         left: 112,
                         top: btn_y,
-                        right: 176,
+                        right: 184,
                         bottom: btn_y + btn_h,
                     },
                 });
@@ -270,9 +270,9 @@ impl ToastState {
                     id: BTN_UNDO_BATCH,
                     label: "Undo Last",
                     rect: RECT {
-                        left: 182,
+                        left: 186,
                         top: btn_y,
-                        right: 258,
+                        right: 270,
                         bottom: btn_y + btn_h,
                     },
                 });
@@ -280,7 +280,7 @@ impl ToastState {
                     id: BTN_NEW_BATCH,
                     label: "New Batch",
                     rect: RECT {
-                        left: 264,
+                        left: 272,
                         top: btn_y,
                         right: w - 12,
                         bottom: btn_y + btn_h,
@@ -358,6 +358,47 @@ impl ToastState {
 
         let _ = SetBkMode(mem_dc, TRANSPARENT);
 
+        if !matches!(self.content, NotificationContent::Error { .. }) {
+            // Thumbnail box on the left
+            let box_x = 12;
+            let box_y = 12;
+            let box_w = 88;
+            let box_h = h - 24;
+            let thumb_bg = CreateSolidBrush(self.theme.surface_alt);
+            let thumb_rect = RECT {
+                left: box_x,
+                top: box_y,
+                right: box_x + box_w,
+                bottom: box_y + box_h,
+            };
+            FillRect(mem_dc, &thumb_rect, thumb_bg);
+            let _ = DeleteObject(thumb_bg);
+
+            if let Some(tdc) = self.thumb_dc {
+                let scale = ((box_w - 8) as f64 / self.thumb_w.max(1) as f64)
+                    .min((box_h - 8) as f64 / self.thumb_h.max(1) as f64)
+                    .min(1.0);
+                let dw = ((self.thumb_w as f64 * scale).round() as i32).max(1);
+                let dh = ((self.thumb_h as f64 * scale).round() as i32).max(1);
+                let dx = box_x + (box_w - dw) / 2;
+                let dy = box_y + (box_h - dh) / 2;
+                use windows::Win32::Graphics::Gdi::{SetStretchBltMode, HALFTONE};
+                let _ = SetStretchBltMode(mem_dc, HALFTONE);
+                let _ = windows::Win32::Graphics::Gdi::StretchBlt(
+                    mem_dc,
+                    dx,
+                    dy,
+                    dw,
+                    dh,
+                    tdc,
+                    0,
+                    0,
+                    self.thumb_w,
+                    self.thumb_h,
+                    SRCCOPY,
+                );
+            }
+        }
         match &self.content {
             NotificationContent::Success {
                 png_bytes,
@@ -369,44 +410,6 @@ impl ToastState {
                 duplicate_of,
                 ..
             } => {
-                // Thumbnail box on the left
-                let box_x = 12;
-                let box_y = 14;
-                let box_w = 88;
-                let box_h = 96;
-                let thumb_bg = CreateSolidBrush(self.theme.surface_alt);
-                let thumb_rect = RECT {
-                    left: box_x,
-                    top: box_y,
-                    right: box_x + box_w,
-                    bottom: box_y + box_h,
-                };
-                FillRect(mem_dc, &thumb_rect, thumb_bg);
-                let _ = DeleteObject(thumb_bg);
-
-                if let Some(tdc) = self.thumb_dc {
-                    let scale = (box_w as f64 / self.thumb_w.max(1) as f64)
-                        .min(box_h as f64 / self.thumb_h.max(1) as f64)
-                        .min(1.0);
-                    let dw = ((self.thumb_w as f64 * scale).round() as i32).max(1);
-                    let dh = ((self.thumb_h as f64 * scale).round() as i32).max(1);
-                    let dx = box_x + (box_w - dw) / 2;
-                    let dy = box_y + (box_h - dh) / 2;
-                    let _ = windows::Win32::Graphics::Gdi::StretchBlt(
-                        mem_dc,
-                        dx,
-                        dy,
-                        dw,
-                        dh,
-                        tdc,
-                        0,
-                        0,
-                        self.thumb_w,
-                        self.thumb_h,
-                        SRCCOPY,
-                    );
-                }
-
                 // Line 1: Dimensions
                 let old_font = SelectObject(mem_dc, self.font_bold);
                 let _ = SetTextColor(mem_dc, self.theme.text_primary);
@@ -498,43 +501,6 @@ impl ToastState {
                 png_bytes,
                 ..
             } => {
-                let box_x = 12;
-                let box_y = 14;
-                let box_w = 88;
-                let box_h = 96;
-                let thumb_bg = CreateSolidBrush(self.theme.surface_alt);
-                let thumb_rect = RECT {
-                    left: box_x,
-                    top: box_y,
-                    right: box_x + box_w,
-                    bottom: box_y + box_h,
-                };
-                FillRect(mem_dc, &thumb_rect, thumb_bg);
-                let _ = DeleteObject(thumb_bg);
-
-                if let Some(tdc) = self.thumb_dc {
-                    let scale = (box_w as f64 / self.thumb_w.max(1) as f64)
-                        .min(box_h as f64 / self.thumb_h.max(1) as f64)
-                        .min(1.0);
-                    let dw = ((self.thumb_w as f64 * scale).round() as i32).max(1);
-                    let dh = ((self.thumb_h as f64 * scale).round() as i32).max(1);
-                    let dx = box_x + (box_w - dw) / 2;
-                    let dy = box_y + (box_h - dh) / 2;
-                    let _ = windows::Win32::Graphics::Gdi::StretchBlt(
-                        mem_dc,
-                        dx,
-                        dy,
-                        dw,
-                        dh,
-                        tdc,
-                        0,
-                        0,
-                        self.thumb_w,
-                        self.thumb_h,
-                        SRCCOPY,
-                    );
-                }
-
                 let old_font = SelectObject(mem_dc, self.font_bold);
                 let _ = SetTextColor(mem_dc, self.theme.text_primary);
                 let mut r1 = RECT {
@@ -544,9 +510,9 @@ impl ToastState {
                     bottom: 32,
                 };
                 let title_str = if *batch_count >= *batch_limit {
-                    format!("{batch_count}/{batch_limit} (Full) • 1/{page_count} pages")
+                    format!("{batch_count}/{batch_limit} full • Page 1 of {page_count}")
                 } else {
-                    format!("{batch_count}/{batch_limit} captures • 1/{page_count} pages")
+                    format!("{batch_count}/{batch_limit} captures • Page 1 of {page_count}")
                 };
                 let mut t1: Vec<u16> = title_str.encode_utf16().collect();
                 let _ = DrawTextW(
@@ -638,14 +604,18 @@ impl ToastState {
         let old_font = SelectObject(mem_dc, self.font_regular);
         for btn in &self.buttons {
             let hovered = self.hover_btn == Some(btn.id);
-            if btn.id != BTN_CLOSE || hovered {
-                let fill = if hovered {
-                    self.theme.accent
-                } else {
-                    self.theme.surface_alt
-                };
+            if btn.id == BTN_PREVIEW || hovered {
+                let fill = self.theme.control_fill(btn.id == BTN_PREVIEW, hovered);
                 let b_brush = CreateSolidBrush(fill);
-                let b_pen = CreatePen(PS_SOLID, 1, self.theme.border);
+                let b_pen = CreatePen(
+                    PS_SOLID,
+                    1,
+                    if btn.id == BTN_PREVIEW {
+                        self.theme.accent_border
+                    } else {
+                        fill
+                    },
+                );
                 let ob = SelectObject(mem_dc, b_brush);
                 let op = SelectObject(mem_dc, b_pen);
                 let _ = RoundRect(
@@ -664,19 +634,19 @@ impl ToastState {
             }
 
             let txt_col = if hovered {
-                windows::Win32::Foundation::COLORREF(0x00FFFFFF)
+                self.theme.text_primary
             } else if btn.id == BTN_CLOSE {
                 self.theme.text_secondary
             } else {
                 self.theme.text_primary
             };
             if btn.id != BTN_CLOSE {
-                draw_toast_icon(mem_dc, btn.id, btn.rect.left + 6, btn.rect.top + 7, txt_col);
+                draw_toast_icon(mem_dc, btn.id, btn.rect.left + 5, btn.rect.top + 7, txt_col);
             }
             let _ = SetTextColor(mem_dc, txt_col);
             let mut r = if btn.id != BTN_CLOSE {
                 RECT {
-                    left: btn.rect.left + 16,
+                    left: btn.rect.left + 22,
                     top: btn.rect.top,
                     right: btn.rect.right - 2,
                     bottom: btn.rect.bottom,
@@ -821,7 +791,7 @@ impl NotificationManager {
                 UiConfig::CORNER_RADIUS * 2,
             );
             let _ = SetWindowRgn(hwnd, rgn, true);
-            apply_native_window_theme(hwnd, &theme, true);
+            apply_toast_theme(hwnd, &theme);
 
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             if let Err(e) = SetWindowPos(

@@ -1,0 +1,36 @@
+[Version]
+Class=IEXPRESS
+SEDVersion=3
+[Options]
+PackagePurpose=InstallApp
+ShowInstallProgramWindow=1
+HideExtractAnimation=1
+UseLongFileName=1
+InsideCompressed=0
+CAB_FixedSize=0
+CAB_ResvCodeSigning=0
+RebootMode=N
+InstallPrompt=
+DisplayLicense=
+FinishMessage=
+TargetName=dist\1.1.0\EzSnip-1.1.0-Setup.exe
+FriendlyName=EzSnip v1.1.0 Setup
+AppLaunched=powershell.exe -NoProfile -ExecutionPolicy Bypass -File install.ps1
+PostInstallCmd=<None>
+AdminQuietInstCmd=
+UserQuietInstCmd=
+SourceFiles=SourceFiles
+[Strings]
+FILE0="EzSnip.exe"
+FILE1="install.ps1"
+FILE2="uninstall.ps1"
+FILE3="uninstall.cmd"
+FILE4="THIRD_PARTY_NOTICES.txt"
+[SourceFiles]
+SourceFiles0=dist\1.1.0\staging\
+[SourceFiles0]
+%FILE0%=
+%FILE1%=
+%FILE2%=
+%FILE3%=
+%FILE4%=

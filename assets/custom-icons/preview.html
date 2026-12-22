@@ -1,0 +1,1434 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EzSnip — Interactive Floating Toolbar Prototype</title>
+  <style>
+    :root {
+      --accent: #F97316;
+      --accent-soft: rgba(249, 115, 22, 0.14);
+      --accent-glow: rgba(249, 115, 22, 0.38);
+
+      --bg: #080808;
+      --bg-grid: rgba(255, 255, 255, 0.032);
+      --bg-orb-1: rgba(249, 115, 22, 0.08);
+      --bg-orb-2: rgba(255, 255, 255, 0.035);
+
+      --surface: rgba(20, 20, 22, 0.72);
+      --surface-solid: #121214;
+      --surface-border: rgba(255, 255, 255, 0.10);
+      --surface-highlight: rgba(255, 255, 255, 0.06);
+      --surface-shadow: 0 18px 46px -12px rgba(0, 0, 0, 0.78), 0 1px 0 rgba(255, 255, 255, 0.06) inset;
+
+      --text: #F4F4F5;
+      --text-muted: #9A9AA3;
+      --text-dim: #63636C;
+
+      --icon-default: #D4D4D8;
+      --icon-hover-bg: rgba(255, 255, 255, 0.075);
+      --icon-active-bg: rgba(255, 255, 255, 0.045);
+      --divider: rgba(255, 255, 255, 0.10);
+
+      --tooltip-bg: rgba(18, 18, 20, 0.94);
+      --tooltip-border: rgba(255, 255, 255, 0.12);
+      --tooltip-text: #F4F4F5;
+      --kbd-bg: rgba(255, 255, 255, 0.09);
+      --kbd-border: rgba(255, 255, 255, 0.14);
+
+      --panel-bg: rgba(16, 16, 18, 0.76);
+      --panel-border: rgba(255, 255, 255, 0.09);
+      --code-bg: rgba(255, 255, 255, 0.04);
+      --mock-card-bg: rgba(255, 255, 255, 0.025);
+      --mock-card-border: rgba(255, 255, 255, 0.07);
+    }
+
+    html[data-theme="light"] {
+      --bg: #FAFAFA;
+      --bg-grid: rgba(0, 0, 0, 0.038);
+      --bg-orb-1: rgba(249, 115, 22, 0.075);
+      --bg-orb-2: rgba(0, 0, 0, 0.028);
+
+      --surface: rgba(255, 255, 255, 0.76);
+      --surface-solid: #FFFFFF;
+      --surface-border: rgba(15, 15, 20, 0.10);
+      --surface-highlight: rgba(255, 255, 255, 0.85);
+      --surface-shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.14), 0 1px 0 rgba(255, 255, 255, 0.95) inset;
+
+      --text: #111113;
+      --text-muted: #5C5C66;
+      --text-dim: #8E8E98;
+
+      --icon-default: #27272A;
+      --icon-hover-bg: rgba(0, 0, 0, 0.055);
+      --icon-active-bg: rgba(0, 0, 0, 0.035);
+      --divider: rgba(0, 0, 0, 0.09);
+
+      --tooltip-bg: rgba(24, 24, 27, 0.94);
+      --tooltip-border: rgba(255, 255, 255, 0.12);
+      --tooltip-text: #FAFAFA;
+      --kbd-bg: rgba(255, 255, 255, 0.14);
+      --kbd-border: rgba(255, 255, 255, 0.18);
+
+      --panel-bg: rgba(255, 255, 255, 0.78);
+      --panel-border: rgba(0, 0, 0, 0.08);
+      --code-bg: rgba(0, 0, 0, 0.035);
+      --mock-card-bg: rgba(255, 255, 255, 0.65);
+      --mock-card-border: rgba(0, 0, 0, 0.075);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      min-height: 100%;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 220ms ease, color 220ms ease;
+    }
+
+    /* Subtle desktop backdrop so glassmorphism refraction is genuinely visible */
+    .stage-bg {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background-image:
+        radial-gradient(620px 380px at 50% 34%, var(--bg-orb-1), transparent 70%),
+        radial-gradient(500px 320px at 78% 74%, var(--bg-orb-2), transparent 70%),
+        linear-gradient(to right, var(--bg-grid) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--bg-grid) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 32px 32px, 32px 32px;
+    }
+
+    .app-shell {
+      position: relative;
+      z-index: 1;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      padding: 20px 24px 32px;
+      max-width: 1080px;
+      margin: 0 auto;
+      gap: 24px;
+    }
+
+    /* Top prototype control bar (distinct from the floating EzSnip toolbar) */
+    .proto-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 12px 16px;
+      border-radius: 14px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent-glow);
+      transition: background-color 180ms ease, box-shadow 180ms ease;
+    }
+
+    .brand-title {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      padding-left: 10px;
+      border-left: 1px solid var(--divider);
+    }
+
+    .controls-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .control-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--code-bg);
+      border: 1px solid var(--panel-border);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* Theme switch */
+    .theme-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 999px;
+      background: var(--code-bg);
+      border: 1px solid var(--panel-border);
+    }
+
+    .theme-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background-color 160ms ease, color 160ms ease;
+    }
+
+    .theme-btn.is-selected {
+      background: var(--surface-solid);
+      color: var(--text);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+    }
+
+    /* Accent picker */
+    .accent-picker-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 10px 4px 6px;
+      border-radius: 999px;
+      background: var(--code-bg);
+      border: 1px solid var(--panel-border);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .accent-swatch-input {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 20px;
+      height: 20px;
+      border: none;
+      border-radius: 999px;
+      background: transparent;
+      cursor: pointer;
+      padding: 0;
+      overflow: hidden;
+    }
+
+    .accent-swatch-input::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+
+    .accent-swatch-input::-webkit-color-swatch {
+      border: 1.5px solid rgba(255, 255, 255, 0.25);
+      border-radius: 999px;
+    }
+
+    .accent-hex {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      color: var(--text);
+      min-width: 60px;
+    }
+
+    .preset-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      margin-left: 2px;
+      padding-left: 7px;
+      border-left: 1px solid var(--divider);
+    }
+
+    .preset-dot {
+      width: 13px;
+      height: 13px;
+      border-radius: 999px;
+      border: 1.5px solid transparent;
+      cursor: pointer;
+      transition: transform 140ms ease, border-color 140ms ease;
+    }
+
+    .preset-dot:hover {
+      transform: scale(1.16);
+    }
+
+    .preset-dot.is-selected {
+      border-color: var(--text);
+      transform: scale(1.12);
+    }
+
+    /* Main interactive stage */
+    .canvas-stage {
+      position: relative;
+      flex: 1;
+      min-height: 360px;
+      border-radius: 20px;
+      border: 1px solid var(--panel-border);
+      background: var(--mock-card-bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 48px 24px 40px;
+      overflow: hidden;
+      gap: 28px;
+    }
+
+    /* Subtle simulated screen elements behind the floating glass toolbar */
+    .mock-desktop-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      gap: 20px;
+      padding: 24px;
+      opacity: 0.55;
+    }
+
+    .mock-pane {
+      border-radius: 14px;
+      border: 1px solid var(--mock-card-border);
+      background: var(--mock-card-bg);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .mock-line {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--divider);
+    }
+
+    .mock-line.w-40 { width: 40%; }
+    .mock-line.w-65 { width: 65%; }
+    .mock-line.w-80 { width: 80%; }
+    .mock-line.w-55 { width: 55%; }
+
+    .mock-accent-bar {
+      height: 4px;
+      width: 48px;
+      border-radius: 999px;
+      background: var(--accent);
+      opacity: 0.45;
+      margin-bottom: 4px;
+    }
+
+    /* Active mode visual indicator overlay on stage */
+    .mode-reticle {
+      position: absolute;
+      pointer-events: none;
+      transition: all 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+      z-index: 1;
+    }
+
+    .mode-reticle[data-mode="rectangle"] {
+      inset: 56px 14% 56px 14%;
+      border: 1.5px dashed var(--accent);
+      border-radius: 8px;
+      background: var(--accent-soft);
+      opacity: 0.55;
+    }
+
+    .mode-reticle[data-mode="window"] {
+      top: 24px;
+      right: 24px;
+      bottom: 24px;
+      left: 264px;
+      border: 2px solid var(--accent);
+      border-radius: 14px;
+      background: var(--accent-soft);
+      opacity: 0.52;
+    }
+
+    .mode-reticle[data-mode="fullscreen"] {
+      inset: 8px;
+      border: 2px solid var(--accent);
+      border-radius: 14px;
+      background: transparent;
+      box-shadow: 0 0 0 1px var(--accent-soft) inset;
+      opacity: 0.72;
+    }
+
+    .mode-reticle[data-mode="scroll"] {
+      top: 28px;
+      bottom: 28px;
+      left: 50%;
+      width: 300px;
+      transform: translateX(-50%);
+      border-left: 1.5px dashed var(--accent);
+      border-right: 1.5px dashed var(--accent);
+      background: linear-gradient(to bottom, var(--accent-soft), transparent 22%, transparent 78%, var(--accent-soft));
+      opacity: 0.65;
+    }
+
+    .mode-reticle.is-hidden {
+      opacity: 0;
+    }
+
+    /* ============================================================
+       EZSNIP FLOATING GLASS TOOLBAR (CORE COMPONENT)
+       One compact floating glass toolbar with a subtle border.
+       No individual button borders.
+       ============================================================ */
+    .ezsnip-toolbar-anchor {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .ezsnip-toolbar {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 6px 8px;
+      border-radius: 14px;
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      box-shadow: var(--surface-shadow);
+      backdrop-filter: blur(22px) saturate(165%);
+      -webkit-backdrop-filter: blur(22px) saturate(165%);
+      transition:
+        opacity 200ms ease,
+        transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+        background-color 220ms ease,
+        border-color 220ms ease;
+    }
+
+    .ezsnip-toolbar.is-dismissed {
+      opacity: 0;
+      transform: translateY(-8px) scale(0.96);
+      pointer-events: none;
+    }
+
+    .tb-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .tb-sep {
+      width: 1px;
+      height: 20px;
+      background: var(--divider);
+      margin: 0 5px;
+      flex-shrink: 0;
+    }
+
+    /* Individual toolbar buttons: strictly NO border */
+    .tb-btn {
+      position: relative;
+      appearance: none;
+      -webkit-appearance: none;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--icon-default);
+      width: 40px;
+      height: 38px;
+      border-radius: 9px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 140ms ease, color 150ms ease, transform 110ms ease;
+    }
+
+    .tb-btn:hover {
+      background: var(--icon-hover-bg);
+      color: var(--text);
+    }
+
+    .tb-btn:active {
+      transform: scale(0.94);
+    }
+
+    .tb-btn:focus-visible {
+      box-shadow: 0 0 0 2px var(--accent-glow);
+    }
+
+    .tb-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      pointer-events: none;
+    }
+
+    .tb-icon svg {
+      width: 20px;
+      height: 20px;
+      display: block;
+    }
+
+    /* Active state: accent-colored icon + crisp accent underline */
+    .tb-btn.is-active,
+    .tb-btn.is-pulsing {
+      color: var(--accent);
+      background: var(--icon-active-bg);
+    }
+
+    .tb-btn.is-active:hover {
+      color: var(--accent);
+      background: var(--icon-hover-bg);
+    }
+
+    .tb-indicator {
+      position: absolute;
+      left: 50%;
+      bottom: 3px;
+      width: 18px;
+      height: 2px;
+      border-radius: 999px;
+      background: var(--accent);
+      transform: translateX(-50%) scaleX(0);
+      opacity: 0;
+      transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease, background-color 180ms ease;
+      pointer-events: none;
+    }
+
+    .tb-btn.is-active .tb-indicator,
+    .tb-btn.is-pulsing .tb-indicator {
+      transform: translateX(-50%) scaleX(1);
+      opacity: 1;
+    }
+
+    /* Functional hover & focus tooltips */
+    .tb-tooltip {
+      position: absolute;
+      left: 50%;
+      top: calc(100% + 10px);
+      transform: translateX(-50%) translateY(-3px);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 8px 5px 9px;
+      border-radius: 8px;
+      background: var(--tooltip-bg);
+      border: 1px solid var(--tooltip-border);
+      color: var(--tooltip-text);
+      font-size: 11.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.32);
+      transition: opacity 130ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 30;
+    }
+
+    .tb-btn:hover .tb-tooltip,
+    .tb-btn:focus-visible .tb-tooltip {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .tb-tooltip-kbd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10.5px;
+      font-weight: 600;
+      line-height: 1;
+      padding: 3px 5px;
+      border-radius: 5px;
+      background: var(--kbd-bg);
+      border: 1px solid var(--kbd-border);
+      color: var(--tooltip-text);
+    }
+
+    /* Reopen pill shown only when Esc / Close is triggered */
+    .reopen-wrap {
+      position: absolute;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(6px);
+      transition: opacity 180ms ease, transform 180ms ease;
+    }
+
+    .reopen-wrap.is-visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+
+    .reopen-btn {
+      border: 1px solid var(--surface-border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 9px 16px;
+      border-radius: 11px;
+      cursor: pointer;
+      backdrop-filter: blur(16px);
+      box-shadow: var(--surface-shadow);
+      transition: border-color 150ms ease, transform 120ms ease;
+    }
+
+    .reopen-btn:hover {
+      border-color: var(--accent);
+    }
+
+    .reopen-hint {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* Live status telemetry pill below toolbar */
+    .status-bar {
+      position: relative;
+      z-index: 5;
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(12px);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .status-chip strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .status-accent {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .status-divider {
+      width: 1px;
+      height: 12px;
+      background: var(--divider);
+    }
+
+    /* Toast feedback */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(14px);
+      padding: 8px 14px;
+      border-radius: 10px;
+      background: var(--tooltip-bg);
+      border: 1px solid var(--tooltip-border);
+      color: var(--tooltip-text);
+      font-size: 12.5px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      opacity: 0;
+      pointer-events: none;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+      transition: opacity 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 60;
+    }
+
+    .toast.is-visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .toast-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--accent);
+    }
+
+    /* Bottom SVG Assets & Inspector Panel */
+    .inspector-panel {
+      border-radius: 16px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(14px);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .inspector-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .inspector-title {
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .spec-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .spec-badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: var(--text-muted);
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--code-bg);
+      border: 1px solid var(--panel-border);
+    }
+
+    .icon-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(126px, 1fr));
+      gap: 10px;
+    }
+
+    .icon-card {
+      border-radius: 12px;
+      border: 1px solid var(--panel-border);
+      background: var(--code-bg);
+      padding: 12px 10px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      transition: border-color 150ms ease, background-color 150ms ease;
+    }
+
+    .icon-card:hover {
+      border-color: var(--accent);
+    }
+
+    .icon-preview-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: var(--text);
+    }
+
+    .icon-card:hover .icon-preview-row {
+      color: var(--accent);
+    }
+
+    .icon-preview-24 svg {
+      width: 24px;
+      height: 24px;
+      display: block;
+    }
+
+    .icon-meta {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .icon-name {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .icon-key {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10.5px;
+      color: var(--text-muted);
+    }
+
+    .icon-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+    }
+
+    .mini-btn {
+      flex: 1;
+      border: 1px solid var(--panel-border);
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 500;
+      padding: 4px 6px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+    }
+
+    .mini-btn:hover {
+      color: var(--text);
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    @media (max-width: 700px) {
+      .mock-desktop-layer {
+        grid-template-columns: 1fr;
+      }
+      .mock-pane:first-child {
+        display: none;
+      }
+      .mode-reticle[data-mode="window"] {
+        left: 24px;
+      }
+      .brand-sub {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage-bg" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- Prototype Controls Header -->
+    <header class="proto-header">
+      <div class="brand-group">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-title">EzSnip Toolbar Prototype</span>
+        <span class="brand-sub">24×24 SVG · 1.75px stroke · Win32/GDI-clean geometry</span>
+      </div>
+
+      <div class="controls-group">
+        <div class="theme-toggle" role="group" aria-label="Theme mode">
+          <button type="button" class="theme-btn is-selected" data-theme-choice="dark">Dark #080808</button>
+          <button type="button" class="theme-btn" data-theme-choice="light">Light #FAFAFA</button>
+        </div>
+
+        <label class="accent-picker-wrap" title="Pick accent color">
+          <input
+            type="color"
+            id="accentPicker"
+            class="accent-swatch-input"
+            value="#F97316"
+            aria-label="Accent color picker"
+          />
+          <span id="accentHex" class="accent-hex">#F97316</span>
+          <span class="preset-dots" role="group" aria-label="Accent presets">
+            <button type="button" class="preset-dot is-selected" data-preset="#F97316" style="background:#F97316" title="EzSnip Orange (#F97316)"></button>
+            <button type="button" class="preset-dot" data-preset="#3B82F6" style="background:#3B82F6" title="Cobalt Blue (#3B82F6)"></button>
+            <button type="button" class="preset-dot" data-preset="#10B981" style="background:#10B981" title="Emerald (#10B981)"></button>
+            <button type="button" class="preset-dot" data-preset="#EC4899" style="background:#EC4899" title="Rose (#EC4899)"></button>
+          </span>
+        </label>
+      </div>
+    </header>
+
+    <!-- Interactive Floating Toolbar Stage -->
+    <main class="canvas-stage" aria-label="EzSnip interactive preview stage">
+      <div class="mock-desktop-layer" aria-hidden="true">
+        <div class="mock-pane">
+          <div class="mock-accent-bar"></div>
+          <div class="mock-line w-65"></div>
+          <div class="mock-line w-80"></div>
+          <div class="mock-line w-40"></div>
+          <div class="mock-line w-55"></div>
+        </div>
+        <div class="mock-pane">
+          <div class="mock-accent-bar"></div>
+          <div class="mock-line w-40"></div>
+          <div class="mock-line w-80"></div>
+          <div class="mock-line w-65"></div>
+          <div class="mock-line w-55"></div>
+          <div class="mock-line w-80"></div>
+        </div>
+      </div>
+
+      <div id="modeReticle" class="mode-reticle" data-mode="rectangle" aria-hidden="true"></div>
+
+      <div class="ezsnip-toolbar-anchor">
+        <!-- Floating Glass Toolbar -->
+        <nav
+          id="ezsnipToolbar"
+          class="ezsnip-toolbar"
+          role="toolbar"
+          aria-label="EzSnip Capture Toolbar"
+        >
+          <div class="tb-group" role="group" aria-label="Capture Modes">
+        <button
+          type="button"
+          class="tb-btn is-active"
+          data-id="rectangle"
+          data-kind="mode"
+          data-label="Rectangle"
+          data-shortcut="R"
+          aria-label="Rectangle (R)"
+          aria-pressed="true"
+        >
+          <span class="tb-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M17.5 11.5V6a1.5 1.5 0 0 0-1.5-1.5H5A1.5 1.5 0 0 0 3.5 6v9A1.5 1.5 0 0 0 5 16.5h7.5"/>
+  <line x1="14.5" y1="16.5" x2="20.5" y2="16.5"/>
+  <line x1="17.5" y1="13.5" x2="17.5" y2="19.5"/>
+</svg>
+          </span>
+          <span class="tb-indicator" aria-hidden="true"></span>
+          <span class="tb-tooltip" role="tooltip">
+            <span class="tb-tooltip-label">Rectangle</span>
+            <kbd class="tb-tooltip-kbd">R</kbd>
+          </span>
+        </button>
+        <button
+          type="button"
+          class="tb-btn"
+          data-id="window"
+          data-kind="mode"
+          data-label="Window"
+          data-shortcut="W"
+          aria-label="Window (W)"
+          aria-pressed="false"
+        >
+          <span class="tb-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="3.5" y="4.5" width="17" height="15" rx="2"/>
+  <line x1="3.5" y1="10" x2="20.5" y2="10"/>
+  <line x1="6.75" y1="7.25" x2="6.76" y2="7.25"/>
+  <line x1="9.75" y1="7.25" x2="9.76" y2="7.25"/>
+</svg>
+          </span>
+          <span class="tb-indicator" aria-hidden="true"></span>
+          <span class="tb-tooltip" role="tooltip">
+            <span class="tb-tooltip-label">Window</span>
+            <kbd class="tb-tooltip-kbd">W</kbd>
+          </span>
+        </button>
+        <button
+          type="button"
+          class="tb-btn"
+          data-id="fullscreen"
+          data-kind="mode"
+          data-label="Fullscreen"
+          data-shortcut="F"
+          aria-label="Fullscreen (F)"
+          aria-pressed="false"
+        >
+          <span class="tb-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8"/>
+  <path d="M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8"/>
+  <path d="M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16"/>
+  <path d="M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/>
+  <rect x="8" y="8.5" width="8" height="7" rx="1.25"/>
+</svg>
+          </span>
+          <span class="tb-indicator" aria-hidden="true"></span>
+          <span class="tb-tooltip" role="tooltip">
+            <span class="tb-tooltip-label">Fullscreen</span>
+            <kbd class="tb-tooltip-kbd">F</kbd>
+          </span>
+        </button>
+        <button
+          type="button"
+          class="tb-btn"
+          data-id="scroll"
+          data-kind="mode"
+          data-label="Scroll Capture"
+          data-shortcut="L"
+          aria-label="Scroll Capture (L)"
+          aria-pressed="false"
+        >
+          <span class="tb-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="3.25" y="4" width="9.5" height="16" rx="1.75"/>
+  <line x1="6" y1="9.5" x2="10" y2="9.5"/>
+  <line x1="6" y1="13.5" x2="10" y2="13.5"/>
+  <line x1="18.25" y1="5" x2="18.25" y2="19"/>
+  <path d="M16 7.5 18.25 5l2.25 2.5"/>
+  <path d="M16 16.5 18.25 19l2.25-2.5"/>
+</svg>
+          </span>
+          <span class="tb-indicator" aria-hidden="true"></span>
+          <span class="tb-tooltip" role="tooltip">
+            <span class="tb-tooltip-label">Scroll Capture</span>
+            <kbd class="tb-tooltip-kbd">L</kbd>
+          </span>
+        </button>
+          </div>
+
+          <span class="tb-sep" role="separator" aria-orientation="vertical"></span>
+
+          <div class="tb-group" role="group" aria-label="Batch and Export">
+        <button
+          type="button"
+          class="tb-btn"
+          data-id="batch"
+          data-kind="action"
+          data-label="New Batch"
+          data-shortcut="N"
+          aria-label="New Batch (N)"
+          aria-pressed="false"
+        >
+          <span class="tb-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M7.5 16.5H5.5A1.5 1.5 0 0 1 4 15V5.5A1.5 1.5 0 0 1 5.5 4H15a1.5 1.5 0 0 1 1.5 1.5v2"/>
+  <rect x="7.5" y="7.5" width="12.5" height="12.5" rx="1.75"/>
+  <line x1="11.25" y1="13.75" x2="16.25" y2="13.75"/>
+  <line x1="13.75" y1="11.25" x2="13.75" y2="16.25"/>
+</svg>
+          </span>
+          <span class="tb-indicator" aria-hidden="true"></span>
+          <span class="tb-tooltip" role="tooltip">
+            <span class="tb-tooltip-label">New Batch</span>
+            <kbd class="tb-tooltip-kbd">N</kbd>
+          </span>
+        </button>
+        <button
+          type="button"
+          class="tb-btn"
+          data-id="save"
+          data-kind="action"
+          data-label="Save PNG"
+          data-shortcut="S"
+          aria-label="Save PNG (S)"
+          aria-pressed="false"
+        >
+          <span class="tb-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M5.5 4h10.25L20 8.25V18.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4Z"/>
+  <path d="M7.5 4v4a.75.75 0 0 0 .75.75h5.5a.75.75 0 0 0 .75-.75V4"/>
+  <path d="M7.5 20v-5.75a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1V20"/>
+</svg>
+          </span>
+          <span class="tb-indicator" aria-hidden="true"></span>
+          <span class="tb-tooltip" role="tooltip">
+            <span class="tb-tooltip-label">Save PNG</span>
+            <kbd class="tb-tooltip-kbd">S</kbd>
+          </span>
+        </button>
+          </div>
+
+          <span class="tb-sep" role="separator" aria-orientation="vertical"></span>
+
+          <div class="tb-group" role="group" aria-label="Dismiss">
+        <button
+          type="button"
+          class="tb-btn tb-btn--close"
+          data-id="close"
+          data-kind="close"
+          data-label="Close"
+          data-shortcut="Esc"
+          aria-label="Close (Esc)"
+          aria-pressed="false"
+        >
+          <span class="tb-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <line x1="6.5" y1="6.5" x2="17.5" y2="17.5"/>
+  <line x1="17.5" y1="6.5" x2="6.5" y2="17.5"/>
+</svg>
+          </span>
+          <span class="tb-indicator" aria-hidden="true"></span>
+          <span class="tb-tooltip" role="tooltip">
+            <span class="tb-tooltip-label">Close</span>
+            <kbd class="tb-tooltip-kbd">Esc</kbd>
+          </span>
+        </button>
+          </div>
+        </nav>
+
+        <!-- Shown when toolbar is closed via Close button or Esc -->
+        <div id="reopenWrap" class="reopen-wrap" aria-hidden="true">
+          <button type="button" id="reopenBtn" class="reopen-btn">Reopen EzSnip Toolbar</button>
+          <span class="reopen-hint">Press R, W, F, L or Esc to restore</span>
+        </div>
+      </div>
+
+      <!-- Live State Readout -->
+      <div class="status-bar" aria-live="polite">
+        <span class="status-chip">Mode: <strong id="statusMode" class="status-accent">Rectangle (R)</strong></span>
+        <span class="status-divider" aria-hidden="true"></span>
+        <span class="status-chip">Batch: <strong id="statusBatch">#01</strong></span>
+        <span class="status-divider" aria-hidden="true"></span>
+        <span class="status-chip">Saved PNGs: <strong id="statusSaved">0</strong></span>
+        <span class="status-divider" aria-hidden="true"></span>
+        <span class="status-chip">Shortcuts: <strong>R · W · F · L · N · S · Esc</strong></span>
+      </div>
+    </main>
+
+    <!-- Vector Icon Pack Inspector & Individual SVG Download -->
+    <section class="inspector-panel" aria-label="Vector SVG icon assets">
+      <div class="inspector-head">
+        <div class="inspector-title">Original Vector Icon Set (7 Transparent SVGs)</div>
+        <div class="spec-badges">
+          <span class="spec-badge">viewBox="0 0 24 24"</span>
+          <span class="spec-badge">stroke-width="1.75"</span>
+          <span class="spec-badge">stroke-linecap="round"</span>
+          <span class="spec-badge">stroke="currentColor"</span>
+        </div>
+      </div>
+
+      <div id="iconGrid" class="icon-grid"></div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite">
+    <span class="toast-dot" aria-hidden="true"></span>
+    <span id="toastText">Ready</span>
+  </div>
+
+  <script>
+    const ICONS = [
+  {
+    "id": "rectangle",
+    "filename": "ezsnip-rectangle.svg",
+    "label": "Rectangle",
+    "shortcut": "R",
+    "kind": "mode",
+    "description": "Drag a rectangular region capture",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M17.5 11.5V6a1.5 1.5 0 0 0-1.5-1.5H5A1.5 1.5 0 0 0 3.5 6v9A1.5 1.5 0 0 0 5 16.5h7.5\"/>\n  <line x1=\"14.5\" y1=\"16.5\" x2=\"20.5\" y2=\"16.5\"/>\n  <line x1=\"17.5\" y1=\"13.5\" x2=\"17.5\" y2=\"19.5\"/>\n</svg>\n"
+  },
+  {
+    "id": "window",
+    "filename": "ezsnip-window.svg",
+    "label": "Window",
+    "shortcut": "W",
+    "kind": "mode",
+    "description": "Capture an active application window",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2\"/>\n  <line x1=\"3.5\" y1=\"10\" x2=\"20.5\" y2=\"10\"/>\n  <line x1=\"6.75\" y1=\"7.25\" x2=\"6.76\" y2=\"7.25\"/>\n  <line x1=\"9.75\" y1=\"7.25\" x2=\"9.76\" y2=\"7.25\"/>\n</svg>\n"
+  },
+  {
+    "id": "fullscreen",
+    "filename": "ezsnip-fullscreen.svg",
+    "label": "Fullscreen",
+    "shortcut": "F",
+    "kind": "mode",
+    "description": "Capture the entire display",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8\"/>\n  <path d=\"M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8\"/>\n  <path d=\"M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16\"/>\n  <path d=\"M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16\"/>\n  <rect x=\"8\" y=\"8.5\" width=\"8\" height=\"7\" rx=\"1.25\"/>\n</svg>\n"
+  },
+  {
+    "id": "scroll",
+    "filename": "ezsnip-scroll-capture.svg",
+    "label": "Scroll Capture",
+    "shortcut": "L",
+    "kind": "mode",
+    "description": "Stitch a scrolling long capture",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <rect x=\"3.25\" y=\"4\" width=\"9.5\" height=\"16\" rx=\"1.75\"/>\n  <line x1=\"6\" y1=\"9.5\" x2=\"10\" y2=\"9.5\"/>\n  <line x1=\"6\" y1=\"13.5\" x2=\"10\" y2=\"13.5\"/>\n  <line x1=\"18.25\" y1=\"5\" x2=\"18.25\" y2=\"19\"/>\n  <path d=\"M16 7.5 18.25 5l2.25 2.5\"/>\n  <path d=\"M16 16.5 18.25 19l2.25-2.5\"/>\n</svg>\n"
+  },
+  {
+    "id": "batch",
+    "filename": "ezsnip-new-batch.svg",
+    "label": "New Batch",
+    "shortcut": "N",
+    "kind": "action",
+    "description": "Start a new multi-snip batch",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M7.5 16.5H5.5A1.5 1.5 0 0 1 4 15V5.5A1.5 1.5 0 0 1 5.5 4H15a1.5 1.5 0 0 1 1.5 1.5v2\"/>\n  <rect x=\"7.5\" y=\"7.5\" width=\"12.5\" height=\"12.5\" rx=\"1.75\"/>\n  <line x1=\"11.25\" y1=\"13.75\" x2=\"16.25\" y2=\"13.75\"/>\n  <line x1=\"13.75\" y1=\"11.25\" x2=\"13.75\" y2=\"16.25\"/>\n</svg>\n"
+  },
+  {
+    "id": "save",
+    "filename": "ezsnip-save-png.svg",
+    "label": "Save PNG",
+    "shortcut": "S",
+    "kind": "action",
+    "description": "Export current capture as PNG",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M5.5 4h10.25L20 8.25V18.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4Z\"/>\n  <path d=\"M7.5 4v4a.75.75 0 0 0 .75.75h5.5a.75.75 0 0 0 .75-.75V4\"/>\n  <path d=\"M7.5 20v-5.75a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1V20\"/>\n</svg>\n"
+  },
+  {
+    "id": "close",
+    "filename": "ezsnip-close.svg",
+    "label": "Close",
+    "shortcut": "Esc",
+    "kind": "close",
+    "description": "Dismiss EzSnip toolbar",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <line x1=\"6.5\" y1=\"6.5\" x2=\"17.5\" y2=\"17.5\"/>\n  <line x1=\"17.5\" y1=\"6.5\" x2=\"6.5\" y2=\"17.5\"/>\n</svg>\n"
+  }
+];
+
+    const state = {
+      activeMode: 'rectangle',
+      dismissed: false,
+      batchCount: 1,
+      savedCount: 0,
+      theme: 'dark',
+      accent: '#F97316'
+    };
+
+    const toolbar = document.getElementById('ezsnipToolbar');
+    const reopenWrap = document.getElementById('reopenWrap');
+    const reopenBtn = document.getElementById('reopenBtn');
+    const reticle = document.getElementById('modeReticle');
+    const statusMode = document.getElementById('statusMode');
+    const statusBatch = document.getElementById('statusBatch');
+    const statusSaved = document.getElementById('statusSaved');
+    const accentPicker = document.getElementById('accentPicker');
+    const accentHex = document.getElementById('accentHex');
+    const toast = document.getElementById('toast');
+    const toastText = document.getElementById('toastText');
+    const iconGrid = document.getElementById('iconGrid');
+
+    let toastTimer = null;
+
+    function hexToRgb(hex) {
+      const clean = hex.replace('#', '');
+      const num = parseInt(clean, 16);
+      return {
+        r: (num >> 16) & 255,
+        g: (num >> 8) & 255,
+        b: num & 255
+      };
+    }
+
+    function setAccent(hex) {
+      const normalized = hex.toUpperCase();
+      state.accent = normalized;
+      const { r, g, b } = hexToRgb(normalized);
+      const root = document.documentElement.style;
+      root.setProperty('--accent', normalized);
+      root.setProperty('--accent-soft', `rgba(${r}, ${g}, ${b}, 0.14)`);
+      root.setProperty('--accent-glow', `rgba(${r}, ${g}, ${b}, 0.38)`);
+      root.setProperty('--bg-orb-1', `rgba(${r}, ${g}, ${b}, 0.08)`);
+      accentPicker.value = normalized;
+      accentHex.textContent = normalized;
+
+      document.querySelectorAll('.preset-dot').forEach((dot) => {
+        dot.classList.toggle('is-selected', dot.dataset.preset.toUpperCase() === normalized);
+      });
+    }
+
+    function setTheme(theme) {
+      state.theme = theme;
+      document.documentElement.setAttribute('data-theme', theme);
+      document.querySelectorAll('.theme-btn').forEach((btn) => {
+        btn.classList.toggle('is-selected', btn.dataset.themeChoice === theme);
+      });
+    }
+
+    function showToast(message) {
+      toastText.textContent = message;
+      toast.classList.add('is-visible');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('is-visible');
+      }, 1900);
+    }
+
+    function setActiveMode(id, announce = true) {
+      if (state.dismissed) restoreToolbar(false);
+      state.activeMode = id;
+      const meta = ICONS.find((item) => item.id === id);
+
+      toolbar.querySelectorAll('.tb-btn[data-kind="mode"]').forEach((btn) => {
+        const active = btn.dataset.id === id;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+
+      reticle.setAttribute('data-mode', id);
+      reticle.classList.remove('is-hidden');
+      if (meta) {
+        statusMode.textContent = `${meta.label} (${meta.shortcut})`;
+        if (announce) showToast(`${meta.label} mode selected [${meta.shortcut}]`);
+      }
+    }
+
+    function pulseButton(id) {
+      const btn = toolbar.querySelector(`.tb-btn[data-id="${id}"]`);
+      if (!btn) return;
+      btn.classList.add('is-pulsing');
+      setTimeout(() => btn.classList.remove('is-pulsing'), 420);
+    }
+
+    function triggerNewBatch() {
+      if (state.dismissed) restoreToolbar(false);
+      state.batchCount += 1;
+      statusBatch.textContent = `#${String(state.batchCount).padStart(2, '0')}`;
+      pulseButton('batch');
+      showToast(`Started Batch #${String(state.batchCount).padStart(2, '0')} [N]`);
+    }
+
+    function triggerSavePng() {
+      if (state.dismissed) restoreToolbar(false);
+      state.savedCount += 1;
+      statusSaved.textContent = String(state.savedCount);
+      pulseButton('save');
+      const modeMeta = ICONS.find((i) => i.id === state.activeMode);
+      const stamp = String(state.savedCount).padStart(2, '0');
+      showToast(`Saved ezsnip_${modeMeta ? modeMeta.id : 'capture'}_${stamp}.png [S]`);
+    }
+
+    function dismissToolbar() {
+      if (state.dismissed) return;
+      state.dismissed = true;
+      toolbar.classList.add('is-dismissed');
+      reticle.classList.add('is-hidden');
+      reopenWrap.classList.add('is-visible');
+      reopenWrap.setAttribute('aria-hidden', 'false');
+      showToast('Toolbar closed [Esc]');
+    }
+
+    function restoreToolbar(announce = true) {
+      state.dismissed = false;
+      toolbar.classList.remove('is-dismissed');
+      reticle.classList.remove('is-hidden');
+      reopenWrap.classList.remove('is-visible');
+      reopenWrap.setAttribute('aria-hidden', 'true');
+      if (announce) showToast('Toolbar restored');
+    }
+
+    function handleAction(id) {
+      if (id === 'rectangle' || id === 'window' || id === 'fullscreen' || id === 'scroll') {
+        setActiveMode(id);
+      } else if (id === 'batch') {
+        triggerNewBatch();
+      } else if (id === 'save') {
+        triggerSavePng();
+      } else if (id === 'close') {
+        dismissToolbar();
+      }
+    }
+
+    // Toolbar clicks
+    toolbar.querySelectorAll('.tb-btn').forEach((btn) => {
+      btn.addEventListener('click', () => handleAction(btn.dataset.id));
+    });
+
+    reopenBtn.addEventListener('click', () => restoreToolbar(true));
+
+    // Theme controls
+    document.querySelectorAll('.theme-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setTheme(btn.dataset.themeChoice));
+    });
+
+    // Accent controls
+    accentPicker.addEventListener('input', (e) => setAccent(e.target.value));
+    document.querySelectorAll('.preset-dot').forEach((dot) => {
+      dot.addEventListener('click', () => setAccent(dot.dataset.preset));
+    });
+
+    // Keyboard shortcuts: R, W, F, L, N, S, Esc
+    window.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = document.activeElement ? document.activeElement.tagName : '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA') {
+        if (e.key === 'Escape') document.activeElement.blur();
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+      if (key === 'r') {
+        e.preventDefault();
+        setActiveMode('rectangle');
+      } else if (key === 'w') {
+        e.preventDefault();
+        setActiveMode('window');
+      } else if (key === 'f') {
+        e.preventDefault();
+        setActiveMode('fullscreen');
+      } else if (key === 'l') {
+        e.preventDefault();
+        setActiveMode('scroll');
+      } else if (key === 'n') {
+        e.preventDefault();
+        triggerNewBatch();
+      } else if (key === 's') {
+        e.preventDefault();
+        triggerSavePng();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        if (state.dismissed) {
+          restoreToolbar(true);
+        } else {
+          dismissToolbar();
+        }
+      }
+    });
+
+    // Download & copy helpers for the 7 SVG files
+    function downloadSvg(filename, svgContent) {
+      const blob = new Blob([svgContent], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`Downloaded ${filename}`);
+    }
+
+    function copySvg(label, svgContent) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(svgContent).then(() => {
+          showToast(`Copied ${label} SVG code`);
+        });
+      } else {
+        showToast(`SVG ready: ${label}`);
+      }
+    }
+
+    // Populate SVG inspector grid
+    ICONS.forEach((icon) => {
+      const card = document.createElement('div');
+      card.className = 'icon-card';
+      card.innerHTML = `
+        <div class="icon-preview-row">
+          <span class="icon-preview-24">${icon.svg}</span>
+        </div>
+        <div class="icon-meta">
+          <span class="icon-name">${icon.label}</span>
+          <span class="icon-key">Key: ${icon.shortcut}</span>
+        </div>
+        <div class="icon-actions">
+          <button type="button" class="mini-btn" data-dl="${icon.id}">Download</button>
+          <button type="button" class="mini-btn" data-cp="${icon.id}">Copy SVG</button>
+        </div>
+      `;
+      card.querySelector(`[data-dl="${icon.id}"]`).addEventListener('click', () => {
+        downloadSvg(icon.filename, icon.svg);
+      });
+      card.querySelector(`[data-cp="${icon.id}"]`).addEventListener('click', () => {
+        copySvg(icon.label, icon.svg);
+      });
+      iconGrid.appendChild(card);
+    });
+
+    // Initialize default accent
+    setAccent('#F97316');
+  </script>
+</body>
+</html>

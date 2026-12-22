@@ -1,0 +1,2883 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-material="glass">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EzSnip · Win32/DWM UI Prototype</title>
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS (60-30-10 Proportions · Win32/DWM Practical Geometry)
+       ========================================================================== */
+    :root {
+      --accent: #F97316;
+      --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+      --accent-border: color-mix(in srgb, var(--accent) 45%, transparent);
+
+      --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --font-mono: "Cascadia Mono", "Consolas", ui-monospace, SFMono-Regular, monospace;
+
+      --radius-win: 8px;
+      --radius-panel: 6px;
+      --radius-ctrl: 4px;
+
+      /* Dark Mode (Default) — 60% #080808, 30% #101010, Text #FAFAFA */
+      --bg-base-solid: #080808;
+      --bg-surface-solid: #101010;
+      --bg-hover-solid: #161616;
+      --bg-active-solid: #1C1C1C;
+
+      --bg-base-glass: rgba(8, 8, 8, 0.80);
+      --bg-surface-glass: rgba(16, 16, 16, 0.82);
+      --bg-hover-glass: rgba(28, 28, 28, 0.85);
+      --bg-active-glass: rgba(38, 38, 38, 0.88);
+
+      --text-primary: #FAFAFA;
+      --text-secondary: #A1A1AA;
+      --text-muted: #71717A;
+
+      --border-hairline: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --win-shadow: 0 18px 48px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.09);
+      --toast-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.10);
+
+      --desktop-bg: #050506;
+      --desktop-grid: rgba(255, 255, 255, 0.035);
+      --desktop-shape-1: rgba(255, 255, 255, 0.03);
+      --desktop-shape-2: rgba(255, 255, 255, 0.02);
+
+      --checker-a: #151517;
+      --checker-b: #1E1E22;
+      --danger: #EF4444;
+      --success: #22C55E;
+    }
+
+    [data-theme="light"] {
+      /* Light Mode — 60% #FAFAFA, 30% #FFFFFF/#F1F1F3, Text #080808 */
+      --bg-base-solid: #FAFAFA;
+      --bg-surface-solid: #FFFFFF;
+      --bg-hover-solid: #F1F1F3;
+      --bg-active-solid: #E6E6EA;
+
+      --bg-base-glass: rgba(250, 250, 250, 0.82);
+      --bg-surface-glass: rgba(255, 255, 255, 0.84);
+      --bg-hover-glass: rgba(241, 241, 243, 0.88);
+      --bg-active-glass: rgba(230, 230, 234, 0.90);
+
+      --text-primary: #080808;
+      --text-secondary: #52525B;
+      --text-muted: #71717A;
+
+      --border-hairline: rgba(0, 0, 0, 0.09);
+      --border-strong: rgba(0, 0, 0, 0.16);
+      --win-shadow: 0 16px 42px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.09);
+      --toast-shadow: 0 8px 24px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.09);
+
+      --desktop-bg: #E8E8EC;
+      --desktop-grid: rgba(0, 0, 0, 0.04);
+      --desktop-shape-1: rgba(0, 0, 0, 0.035);
+      --desktop-shape-2: rgba(0, 0, 0, 0.022);
+
+      --checker-a: #E4E4E7;
+      --checker-b: #F4F4F5;
+    }
+
+    /* Active Material Resolution (Glass vs Opaque Fallback) */
+    [data-material="glass"] {
+      --bg-base: var(--bg-base-glass);
+      --bg-surface: var(--bg-surface-glass);
+      --bg-hover: var(--bg-hover-glass);
+      --bg-active: var(--bg-active-glass);
+      --backdrop-blur: blur(22px) saturate(125%);
+    }
+
+    [data-material="opaque"] {
+      --bg-base: var(--bg-base-solid);
+      --bg-surface: var(--bg-surface-solid);
+      --bg-hover: var(--bg-hover-solid);
+      --bg-active: var(--bg-active-solid);
+      --backdrop-blur: none;
+    }
+
+    /* ==========================================================================
+       RESET & BASE
+       ========================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      font-family: var(--font-ui);
+      font-size: 13px;
+      line-height: 1.4;
+      color: var(--text-primary);
+      background: var(--desktop-bg);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    svg.ico {
+      width: 15px;
+      height: 15px;
+      stroke: currentColor;
+      stroke-width: 1.5;
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex-shrink: 0;
+    }
+
+    svg.ico-sm {
+      width: 13px;
+      height: 13px;
+    }
+
+    /* Subtle Scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--border-strong);
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--text-muted);
+    }
+
+    /* ==========================================================================
+       PROTOTYPE INSPECTION BAR (TOP 36px)
+       ========================================================================== */
+    .proto-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 36px;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      background: var(--bg-surface-solid);
+      border-bottom: 1px solid var(--border-hairline);
+      font-size: 12px;
+      gap: 12px;
+    }
+
+    .proto-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .proto-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+
+    .proto-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow-x: auto;
+    }
+
+    .proto-sep {
+      width: 1px;
+      height: 16px;
+      background: var(--border-hairline);
+    }
+
+    /* ==========================================================================
+       DESKTOP CANVAS & MINIMAL SVG WALLPAPER
+       ========================================================================== */
+    .desktop-canvas {
+      position: relative;
+      width: 100%;
+      height: calc(100vh - 36px);
+      margin-top: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      overflow: hidden;
+    }
+
+    .desktop-wallpaper {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ==========================================================================
+       SHARED CONTROLS (Minimal Win32 Style — No Loud Solid Orange Blocks)
+       ========================================================================== */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 10px;
+      border-radius: var(--radius-ctrl);
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--bg-hover);
+      border-color: var(--border-strong);
+    }
+
+    .btn:active:not(:disabled) {
+      background: var(--bg-active);
+    }
+
+    .btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .btn-ghost {
+      background: transparent;
+      border-color: transparent;
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      background: var(--bg-hover);
+      border-color: var(--border-hairline);
+    }
+
+    .btn-accent-outline {
+      border-color: var(--accent-border);
+      color: var(--text-primary);
+    }
+
+    .btn-accent-outline:hover:not(:disabled) {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .btn-sm {
+      height: 24px;
+      padding: 0 8px;
+      font-size: 11.5px;
+    }
+
+    .btn-icon {
+      width: 24px;
+      height: 24px;
+      padding: 0;
+    }
+
+    .kbd-hint {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+      padding: 1px 4px;
+      border-radius: 3px;
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-base);
+    }
+
+    /* Segmented Control */
+    .segmented {
+      display: inline-flex;
+      background: var(--bg-base);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-ctrl);
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .segmented button {
+      height: 22px;
+      padding: 0 9px;
+      border: none;
+      border-radius: 3px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease;
+      white-space: nowrap;
+    }
+
+    .segmented button:hover {
+      color: var(--text-primary);
+    }
+
+    .segmented button.active {
+      background: var(--bg-surface-solid);
+      color: var(--text-primary);
+      box-shadow: inset 0 -2px 0 var(--accent);
+    }
+
+    /* Toggle Switch */
+    .switch {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      width: 34px;
+      height: 18px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+      position: absolute;
+    }
+
+    .switch-track {
+      width: 34px;
+      height: 18px;
+      border-radius: 9px;
+      background: var(--bg-base);
+      border: 1px solid var(--border-strong);
+      transition: background 140ms ease, border-color 140ms ease;
+      position: relative;
+    }
+
+    .switch-thumb {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--text-secondary);
+      transition: transform 140ms ease, background 140ms ease;
+    }
+
+    .switch input:checked + .switch-track {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .switch input:checked + .switch-track .switch-thumb {
+      transform: translateX(16px);
+      background: var(--accent);
+    }
+
+    /* Range Slider */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 140px;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--border-strong);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid var(--bg-surface-solid);
+      cursor: pointer;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid var(--bg-surface-solid);
+      cursor: pointer;
+    }
+
+    /* Text / Number Input */
+    .text-input {
+      height: 28px;
+      padding: 0 8px;
+      border-radius: var(--radius-ctrl);
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-base);
+      color: var(--text-primary);
+      font-size: 12px;
+      outline: none;
+      transition: border-color 120ms ease;
+    }
+
+    .text-input:focus {
+      border-color: var(--accent);
+    }
+
+    /* ==========================================================================
+       EZSNIP APPLICATION WINDOW (Win32 / DWM Frame)
+       ========================================================================== */
+    .app-window {
+      position: relative;
+      z-index: 10;
+      width: min(920px, 100%);
+      height: min(600px, calc(100vh - 76px));
+      min-height: 460px;
+      display: flex;
+      flex-direction: column;
+      border-radius: var(--radius-win);
+      background: var(--bg-base);
+      backdrop-filter: var(--backdrop-blur);
+      -webkit-backdrop-filter: var(--backdrop-blur);
+      box-shadow: var(--win-shadow);
+      overflow: hidden;
+      transition: width 160ms ease, height 160ms ease, opacity 160ms ease, transform 160ms ease;
+    }
+
+    .app-window.maximized {
+      width: 100%;
+      height: calc(100vh - 56px);
+      border-radius: 4px;
+    }
+
+    .app-window.minimized {
+      opacity: 0;
+      transform: scale(0.96) translateY(16px);
+      pointer-events: none;
+    }
+
+    /* Custom Win32 Titlebar */
+    .titlebar {
+      height: 40px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-left: 12px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      gap: 12px;
+    }
+
+    .titlebar-left {
+      display: flex;
+      align-items: center;
+      height: 100%;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 600;
+      font-size: 13px;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-logo {
+      width: 18px;
+      height: 18px;
+      color: var(--accent);
+    }
+
+    /* Top-Level Tabs (2px subtle bottom underline in --accent) */
+    .nav-tabs {
+      display: flex;
+      align-items: stretch;
+      height: 100%;
+      gap: 4px;
+    }
+
+    .tab-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 10px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: color 120ms ease;
+    }
+
+    .tab-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .tab-btn.active {
+      color: var(--text-primary);
+    }
+
+    .tab-btn.active::after {
+      content: "";
+      position: absolute;
+      left: 8px;
+      right: 8px;
+      bottom: 0;
+      height: 2px;
+      background: var(--accent);
+      border-radius: 1px 1px 0 0;
+    }
+
+    .titlebar-right {
+      display: flex;
+      align-items: center;
+      height: 100%;
+      gap: 8px;
+    }
+
+    .batch-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 24px;
+      padding: 0 8px;
+      border-radius: var(--radius-ctrl);
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-base);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .batch-pill.at-limit {
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+
+    /* Win32 Caption Buttons */
+    .win-captions {
+      display: flex;
+      align-items: stretch;
+      height: 100%;
+      margin-left: 4px;
+    }
+
+    .win-cap-btn {
+      width: 40px;
+      height: 100%;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 100ms ease, color 100ms ease;
+    }
+
+    .win-cap-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+
+    .win-cap-btn.close:hover {
+      background: #C42B1C;
+      color: #FFFFFF;
+    }
+
+    /* ==========================================================================
+       MAIN CONTENT VIEWS
+       ========================================================================== */
+    .app-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .screen {
+      flex: 1;
+      min-height: 0;
+      display: none;
+      flex-direction: column;
+    }
+
+    .screen.active {
+      display: flex;
+    }
+
+    /* ==========================================================================
+       SCREEN 1: COLLECTION
+       ========================================================================== */
+    .sub-header {
+      height: 36px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--border-hairline);
+      background: var(--bg-base);
+      gap: 12px;
+    }
+
+    .sub-tabs {
+      display: flex;
+      align-items: stretch;
+      height: 100%;
+      gap: 4px;
+    }
+
+    .sub-count {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+      padding: 0 4px;
+    }
+
+    .tab-btn.active .sub-count {
+      color: var(--text-secondary);
+    }
+
+    /* Active Batch 2-Pane Split */
+    .batch-split {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+    }
+
+    .batch-list-pane {
+      width: 316px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--border-hairline);
+      background: var(--bg-base);
+    }
+
+    .batch-items {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .snip-card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px;
+      border-radius: var(--radius-panel);
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      transition: border-color 120ms ease, background 120ms ease;
+    }
+
+    .snip-card:hover {
+      border-color: var(--border-strong);
+      background: var(--bg-hover);
+    }
+
+    .snip-thumb {
+      position: relative;
+      width: 76px;
+      height: 50px;
+      flex-shrink: 0;
+      border-radius: 4px;
+      overflow: hidden;
+      border: 1px solid var(--border-hairline);
+      background: #0C0C0E;
+    }
+
+    .snip-thumb svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .snip-index {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 600;
+      padding: 1px 4px;
+      border-radius: 3px;
+      background: rgba(8, 8, 8, 0.82);
+      color: #FAFAFA;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .snip-meta {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .snip-title {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .snip-dims {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .snip-actions {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+
+    .snip-actions .btn-icon {
+      width: 22px;
+      height: 22px;
+      color: var(--text-secondary);
+    }
+
+    .snip-actions .btn-icon:hover:not(:disabled) {
+      color: var(--text-primary);
+    }
+
+    .snip-actions .btn-del:hover {
+      color: var(--danger);
+    }
+
+    /* Batch Pane Footer */
+    .batch-footer {
+      flex-shrink: 0;
+      padding: 10px;
+      border-top: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .batch-footer-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .capacity-bar {
+      width: 100%;
+      height: 2px;
+      background: var(--border-hairline);
+      border-radius: 1px;
+      overflow: hidden;
+    }
+
+    .capacity-fill {
+      height: 100%;
+      background: var(--accent);
+      transition: width 180ms ease;
+    }
+
+    .status-inline {
+      font-size: 11px;
+      color: var(--accent);
+      display: none;
+    }
+
+    .status-inline.visible {
+      display: block;
+    }
+
+    /* Right Pane: Combined Preview Stage */
+    .preview-pane {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-base);
+    }
+
+    .preview-stage {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      padding: 16px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+    }
+
+    .composite-frame {
+      display: inline-flex;
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-panel);
+      max-width: 100%;
+      transition: padding 120ms ease, background 120ms ease;
+    }
+
+    .composite-frame.bg-transparent {
+      background-image:
+        linear-gradient(45deg, var(--checker-a) 25%, transparent 25%),
+        linear-gradient(-45deg, var(--checker-a) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, var(--checker-a) 75%),
+        linear-gradient(-45deg, transparent 75%, var(--checker-a) 75%);
+      background-size: 14px 14px;
+      background-position: 0 0, 0 7px, 7px -7px, -7px 0;
+      background-color: var(--checker-b);
+    }
+
+    .composite-frame.bg-dark {
+      background: #080808;
+    }
+
+    .composite-frame.bg-light {
+      background: #FAFAFA;
+    }
+
+    .composite-grid {
+      display: grid;
+      align-items: start;
+    }
+
+    .composite-item {
+      overflow: hidden;
+      border: 1px solid rgba(128, 128, 128, 0.22);
+      background: #0C0C0E;
+      line-height: 0;
+    }
+
+    .composite-item svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .empty-state {
+      margin: auto;
+      text-align: center;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 24px;
+    }
+
+    .preview-bar {
+      height: 44px;
+      flex-shrink: 0;
+      padding: 0 12px;
+      border-top: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .preview-meta {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .preview-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* ==========================================================================
+       COLLECTION -> HISTORY TAB
+       ========================================================================== */
+    .history-pane {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 12px;
+      gap: 12px;
+      overflow: hidden;
+    }
+
+    .history-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .search-wrap {
+      position: relative;
+      width: 260px;
+      max-width: 100%;
+    }
+
+    .search-wrap svg {
+      position: absolute;
+      left: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .search-wrap input {
+      width: 100%;
+      padding-left: 28px;
+    }
+
+    .history-grid {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 12px;
+      align-content: start;
+    }
+
+    .history-card {
+      display: flex;
+      flex-direction: column;
+      border-radius: var(--radius-panel);
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      overflow: hidden;
+      transition: border-color 120ms ease;
+    }
+
+    .history-card:hover {
+      border-color: var(--border-strong);
+    }
+
+    .history-preview {
+      height: 112px;
+      padding: 8px;
+      background: var(--bg-base);
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      overflow: hidden;
+    }
+
+    .history-mini-snip {
+      flex: 1;
+      max-width: 48%;
+      height: 100%;
+      border-radius: 3px;
+      overflow: hidden;
+      border: 1px solid var(--border-hairline);
+    }
+
+    .history-mini-snip svg {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .history-info {
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .history-title-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .history-title {
+      font-size: 12.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .history-time {
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .history-specs {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .history-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* ==========================================================================
+       SCREEN 2: SETTINGS (2-Column Compact Layout)
+       ========================================================================== */
+    .settings-layout {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+    }
+
+    .settings-nav {
+      width: 192px;
+      flex-shrink: 0;
+      padding: 10px 8px;
+      border-right: 1px solid var(--border-hairline);
+      background: var(--bg-base);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .settings-nav-btn {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      height: 32px;
+      padding: 0 10px;
+      border: none;
+      border-radius: var(--radius-ctrl);
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      text-align: left;
+      transition: background 120ms ease, color 120ms ease;
+    }
+
+    .settings-nav-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+
+    .settings-nav-btn.active {
+      color: var(--text-primary);
+      background: var(--bg-surface);
+    }
+
+    .settings-nav-btn.active svg {
+      color: var(--accent);
+    }
+
+    .settings-nav-btn.active::after {
+      content: "";
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      bottom: 2px;
+      height: 2px;
+      background: var(--accent);
+      border-radius: 1px;
+    }
+
+    .settings-content {
+      flex: 1;
+      min-width: 0;
+      overflow-y: auto;
+      padding: 16px 20px;
+    }
+
+    .settings-section {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+      max-width: 620px;
+    }
+
+    .settings-section.active {
+      display: flex;
+    }
+
+    .section-heading {
+      font-size: 14px;
+      font-weight: 600;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .setting-card {
+      border-radius: var(--radius-panel);
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      overflow: hidden;
+    }
+
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .setting-row:last-child {
+      border-bottom: none;
+    }
+
+    .setting-label {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .setting-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 1px;
+    }
+
+    .setting-control {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .val-readout {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      min-width: 38px;
+      text-align: right;
+    }
+
+    /* Accent Picker */
+    .accent-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .color-swatch-input {
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-ctrl);
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .color-swatch-input::-webkit-color-swatch-wrapper {
+      padding: 2px;
+    }
+
+    .color-swatch-input::-webkit-color-swatch {
+      border: none;
+      border-radius: 2px;
+    }
+
+    .hex-input {
+      width: 78px;
+      font-family: var(--font-mono);
+      text-transform: uppercase;
+    }
+
+    .preset-dots {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .preset-dot {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 1px solid var(--border-strong);
+      cursor: pointer;
+      transition: transform 100ms ease;
+    }
+
+    .preset-dot:hover {
+      transform: scale(1.15);
+    }
+
+    .preset-dot.active {
+      outline: 2px solid var(--text-primary);
+      outline-offset: 1px;
+    }
+
+    /* Stepper */
+    .stepper {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-ctrl);
+      background: var(--bg-base);
+      overflow: hidden;
+    }
+
+    .stepper button {
+      width: 24px;
+      height: 24px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    .stepper button:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+
+    .stepper input {
+      width: 36px;
+      height: 24px;
+      border: none;
+      border-left: 1px solid var(--border-hairline);
+      border-right: 1px solid var(--border-hairline);
+      background: transparent;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      outline: none;
+      -moz-appearance: textfield;
+    }
+
+    .stepper input::-webkit-outer-spin-button,
+    .stepper input::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+
+    /* Hotkey Recorder */
+    .hotkey-btn {
+      min-width: 128px;
+      height: 26px;
+      padding: 0 10px;
+      border-radius: var(--radius-ctrl);
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-base);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-primary);
+      cursor: pointer;
+      text-align: center;
+      transition: border-color 120ms ease, background 120ms ease;
+    }
+
+    .hotkey-btn:hover {
+      border-color: var(--border-strong);
+    }
+
+    .hotkey-btn.recording {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .limit-warning {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px;
+      border-radius: var(--radius-ctrl);
+      border: 1px solid var(--accent-border);
+      background: var(--accent-soft);
+      font-size: 12px;
+    }
+
+    .limit-warning.visible {
+      display: flex;
+    }
+
+    /* ==========================================================================
+       SCREEN 3: COMPACT CAPTURE NOTIFICATION (Win32 Layered Popup Toast)
+       ========================================================================== */
+    .capture-toast {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      z-index: 40;
+      width: 312px;
+      border-radius: var(--radius-panel);
+      background: var(--bg-surface);
+      backdrop-filter: var(--backdrop-blur);
+      -webkit-backdrop-filter: var(--backdrop-blur);
+      box-shadow: var(--toast-shadow);
+      overflow: hidden;
+      opacity: 1;
+      transform: translateY(0);
+      transition: opacity 160ms ease, transform 160ms ease;
+    }
+
+    .capture-toast.hidden {
+      opacity: 0;
+      transform: translateY(12px);
+      pointer-events: none;
+    }
+
+    .toast-body {
+      padding: 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .toast-thumb {
+      width: 52px;
+      height: 38px;
+      flex-shrink: 0;
+      border-radius: 4px;
+      overflow: hidden;
+      border: 1px solid var(--border-hairline);
+      background: #0C0C0E;
+    }
+
+    .toast-thumb svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .toast-info {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .toast-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .toast-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .toast-sub {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .toast-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 4px;
+    }
+
+    .toast-actions .btn-sm {
+      height: 21px;
+      padding: 0 7px;
+      font-size: 11px;
+    }
+
+    .toast-close {
+      width: 20px;
+      height: 20px;
+      border: none;
+      border-radius: 3px;
+      background: transparent;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .toast-close:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+
+    .toast-progress {
+      height: 2px;
+      width: 100%;
+      background: var(--border-hairline);
+    }
+
+    .toast-progress-fill {
+      height: 100%;
+      background: var(--accent);
+      transition: width 180ms ease;
+    }
+
+    /* Subtle Feedback Pill (for Copy / Export / Save confirmations) */
+    .feedback-pill {
+      position: fixed;
+      left: 50%;
+      bottom: 20px;
+      transform: translateX(-50%) translateY(12px);
+      z-index: 60;
+      padding: 6px 12px;
+      border-radius: var(--radius-ctrl);
+      background: var(--bg-surface-solid);
+      border: 1px solid var(--accent-border);
+      color: var(--text-primary);
+      font-size: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 150ms ease, transform 150ms ease;
+    }
+
+    .feedback-pill.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Restore Window Pill (if minimized/closed) */
+    .restore-pill {
+      position: fixed;
+      left: 18px;
+      bottom: 18px;
+      z-index: 30;
+      display: none;
+    }
+
+    .restore-pill.visible {
+      display: inline-flex;
+    }
+
+    /* Responsive adjustments for smaller viewports */
+    @media (max-width: 780px) {
+      .desktop-canvas {
+        padding: 8px;
+      }
+      .batch-split {
+        flex-direction: column;
+      }
+      .batch-list-pane {
+        width: 100%;
+        height: 44%;
+        border-right: none;
+        border-bottom: 1px solid var(--border-hairline);
+      }
+      .settings-nav {
+        width: 140px;
+      }
+      .kbd-hint {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- ========================================================================
+       PROTOTYPE INSPECTION BAR (36px)
+       ======================================================================== -->
+  <header class="proto-bar">
+    <div class="proto-badge">
+      <span class="proto-dot"></span>
+      <span>EzSnip · Win32/DWM UI Prototype</span>
+    </div>
+    <div class="proto-controls">
+      <button class="btn btn-sm btn-accent-outline" id="protoSimulateBtn">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        Simulate Capture
+      </button>
+      <button class="btn btn-sm" id="protoToastBtn" title="Pin or toggle the compact capture notification">
+        Toast: Pinned
+      </button>
+      <span class="proto-sep"></span>
+      <div class="segmented" role="group" aria-label="Theme">
+        <button data-set-theme="dark" class="active">Dark</button>
+        <button data-set-theme="light">Light</button>
+      </div>
+      <div class="segmented" role="group" aria-label="Window Material">
+        <button data-set-material="glass" class="active">Glass</button>
+        <button data-set-material="opaque">Opaque</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ========================================================================
+       DESKTOP CANVAS + MINIMAL GEOMETRIC SVG WALLPAPER
+       ======================================================================== -->
+  <main class="desktop-canvas">
+    <svg class="desktop-wallpaper" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <pattern id="winGrid" width="48" height="48" patternUnits="userSpaceOnUse">
+          <path d="M 48 0 L 0 0 0 48" fill="none" stroke="var(--desktop-grid)" stroke-width="1"/>
+        </pattern>
+      </defs>
+      <rect width="1440" height="900" fill="url(#winGrid)"/>
+      <path d="M0 640 L420 220 L920 720 L1440 200 L1440 900 L0 900 Z" fill="var(--desktop-shape-1)"/>
+      <path d="M260 900 L760 400 L1260 900 Z" fill="var(--desktop-shape-2)"/>
+      <circle cx="1140" cy="240" r="180" fill="none" stroke="var(--desktop-grid)" stroke-width="1.5"/>
+    </svg>
+
+    <!-- ======================================================================
+         EZSNIP DESKTOP APPLICATION WINDOW
+         ====================================================================== -->
+    <section class="app-window" id="appWindow" aria-label="EzSnip Window">
+      <!-- Win32 Custom Titlebar -->
+      <div class="titlebar">
+        <div class="titlebar-left">
+          <div class="brand">
+            <svg class="ico brand-logo" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 8V5a1 1 0 0 1 1-1h3"/>
+              <path d="M20 8V5a1 1 0 0 0-1-1h-3"/>
+              <path d="M4 16v3a1 1 0 0 0 1 1h3"/>
+              <path d="M20 16v3a1 1 0 0 1-1 1h-3"/>
+              <rect x="8" y="8" width="8" height="8" rx="1"/>
+            </svg>
+            <span>EzSnip</span>
+          </div>
+
+          <nav class="nav-tabs" role="tablist">
+            <button class="tab-btn active" data-screen="collection" role="tab" aria-selected="true">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+              Collection
+            </button>
+            <button class="tab-btn" data-screen="settings" role="tab" aria-selected="false">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.09a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              Settings
+            </button>
+          </nav>
+        </div>
+
+        <div class="titlebar-right">
+          <button class="btn btn-sm btn-accent-outline" id="titleCaptureBtn">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+            Capture
+            <span class="kbd-hint" id="titleHotkeyHint">Alt+Shift+S</span>
+          </button>
+
+          <span class="batch-pill" id="titleBatchPill">3 / 10</span>
+
+          <div class="win-captions">
+            <button class="win-cap-btn" id="winMinBtn" title="Minimize">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M5 12h14"/></svg>
+            </button>
+            <button class="win-cap-btn" id="winMaxBtn" title="Maximize">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/></svg>
+            </button>
+            <button class="win-cap-btn close" id="winCloseBtn" title="Close to Tray">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Body -->
+      <div class="app-body">
+        <!-- ==================================================================
+             SCREEN 1: COLLECTION
+             ================================================================== -->
+        <div class="screen active" id="screen-collection">
+          <div class="sub-header">
+            <div class="sub-tabs" role="tablist">
+              <button class="tab-btn active" data-subtab="active-batch" role="tab">
+                Active Batch <span class="sub-count" id="subBatchCount">3/10</span>
+              </button>
+              <button class="tab-btn" data-subtab="history" role="tab">
+                History <span class="sub-count" id="subHistoryCount">4</span>
+              </button>
+            </div>
+
+            <div class="segmented" id="quickLayoutGroup" role="group" aria-label="Composition Layout">
+              <button data-layout="vertical" class="active">Stack V</button>
+              <button data-layout="horizontal">Strip H</button>
+              <button data-layout="grid">Grid 2×</button>
+            </div>
+          </div>
+
+          <!-- Sub-tab 1A: Active Batch -->
+          <div class="batch-split" id="subtab-active-batch">
+            <aside class="batch-list-pane">
+              <div class="batch-items" id="batchItemsList"></div>
+              <div class="batch-footer">
+                <div class="status-inline" id="batchLimitStatus"></div>
+                <div class="batch-footer-row">
+                  <button class="btn btn-sm btn-accent-outline" id="paneCaptureBtn" style="flex:1;">
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 8V5h3M20 8V5h-3M4 16v3h3M20 16v3h-3"/><path d="M12 8v8M8 12h8"/></svg>
+                    Capture Region
+                  </button>
+                  <span class="val-readout" id="footerCapacityText">3 / 10</span>
+                </div>
+                <div class="capacity-bar">
+                  <div class="capacity-fill" id="footerCapacityFill" style="width:30%;"></div>
+                </div>
+              </div>
+            </aside>
+
+            <section class="preview-pane">
+              <div class="preview-stage" id="previewStage"></div>
+              <div class="preview-bar">
+                <div class="preview-meta" id="compositeMeta">672 × 760 px · 3 snips</div>
+                <div class="preview-actions">
+                  <button class="btn btn-sm btn-accent-outline" id="copyCombinedBtn">
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                    Copy Combined
+                  </button>
+                  <button class="btn btn-sm" id="saveHistoryBtn">Save to History</button>
+                  <button class="btn btn-sm" id="exportPngBtn">Export PNG</button>
+                  <button class="btn btn-sm btn-ghost" id="clearBatchBtn">Clear</button>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <!-- Sub-tab 1B: History -->
+          <div class="history-pane" id="subtab-history" style="display:none;">
+            <div class="history-toolbar">
+              <div class="search-wrap">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                <input type="text" class="text-input" id="historySearch" placeholder="Filter saved composites..." />
+              </div>
+              <span class="val-readout" id="historyCountLabel">4 saved</span>
+            </div>
+            <div class="history-grid" id="historyGrid"></div>
+          </div>
+        </div>
+
+        <!-- ==================================================================
+             SCREEN 2: SETTINGS
+             ================================================================== -->
+        <div class="screen" id="screen-settings">
+          <div class="settings-layout">
+            <nav class="settings-nav" aria-label="Settings Categories">
+              <button class="settings-nav-btn active" data-settings-cat="appearance">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M12 8l6 4-6 4"/></svg>
+                Appearance
+              </button>
+              <button class="settings-nav-btn" data-settings-cat="capture">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 8V5h3M20 8V5h-3M4 16v3h3M20 16v3h-3"/><circle cx="12" cy="12" r="3"/></svg>
+                Capture
+              </button>
+              <button class="settings-nav-btn" data-settings-cat="composition">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="1"/><rect x="3" y="14" width="18" height="7" rx="1"/></svg>
+                Composition
+              </button>
+              <button class="settings-nav-btn" data-settings-cat="limits">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h6"/><circle cx="18" cy="15" r="3"/></svg>
+                Batch Limits
+              </button>
+              <button class="settings-nav-btn" data-settings-cat="shortcuts">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
+                Shortcuts
+              </button>
+            </nav>
+
+            <div class="settings-content">
+              <!-- 1. Appearance -->
+              <div class="settings-section active" id="set-appearance">
+                <h2 class="section-heading">Appearance</h2>
+                <div class="setting-card">
+                  <div class="setting-row">
+                    <div>
+                      <div class="setting-label">Theme</div>
+                      <div class="setting-sub">Near-black #080808 or near-white #FAFAFA base</div>
+                    </div>
+                    <div class="segmented" id="setThemeGroup">
+                      <button data-set-theme="dark" class="active">Dark</button>
+                      <button data-set-theme="light">Light</button>
+                    </div>
+                  </div>
+
+                  <div class="setting-row">
+                    <div>
+                      <div class="setting-label">Window Material</div>
+                      <div class="setting-sub">DWM translucent acrylic or solid opaque fallback</div>
+                    </div>
+                    <div class="segmented" id="setMaterialGroup">
+                      <button data-set-material="glass" class="active">Glass</button>
+                      <button data-set-material="opaque">Opaque Fallback</button>
+                    </div>
+                  </div>
+
+                  <div class="setting-row">
+                    <div>
+                      <div class="setting-label">Accent Color</div>
+                      <div class="setting-sub">Used for underlines, active toggles, and meters</div>
+                    </div>
+                    <div class="accent-controls">
+                      <input type="color" class="color-swatch-input" id="accentColorPicker" value="#F97316" aria-label="Pick accent color" />
+                      <input type="text" class="text-input hex-input" id="accentHexInput" value="#F97316" maxlength="7" aria-label="Accent hex value" />
+                      <div class="preset-dots" id="accentPresets"></div>
+                      <button class="btn btn-sm btn-ghost" id="accentResetBtn">Reset</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 2. Capture -->
+              <div class="settings-section" id="set-capture">
+                <h2 class="section-heading">Capture</h2>
+                <div class="setting-card">
+                  <div class="setting-row">
+                    <div>
+                      <div class="setting-label">Default Capture Mode</div>
+                      <div class="setting-sub">Region, active window, or full monitor</div>
+                    </div>
+                    <div class="segmented" id="captureModeGroup">
+                      <button data-capture-mode="region" class="active">Region</button>
+                      <button data-capture-mode="window">Active Window</button>
+                      <button data-capture-mode="monitor">Full Monitor</button>
+                    </div>
+                  </div>
+
+                  <div class="setting-row">
+                    <div>
+                      <div class="setting-label">Capture Delay</div>
+                    </div>
+                    <div class="segmented" id="captureDelayGroup">
+                      <button data-delay="0" class="active">0s</button>
+                      <button data-delay="1">1s</button>
+                      <button data-delay="3">3s</button>
+                      <button data-delay="5">5s</button>
+                    </div>
+                  </div>
+
+                  <div class="setting-row">
+                    <div class="setting-label">Include mouse cursor</div>
+                    <label class="switch">
+                      <input type="checkbox" id="optCursor" />
+                      <span class="switch-track"><span class="switch-thumb"></span></span>
+                    </label>
+                  </div>
+
+                  <div class="setting-row">
+                    <div class="setting-label">Capture confirmation sound</div>
+                    <label class="switch">
+                      <input type="checkbox" id="optSound" checked />
+                      <span class="switch-track"><span class="switch-thumb"></span></span>
+                    </label>
+                  </div>
+
+                  <div class="setting-row">
+                    <div>
+                      <div class="setting-label">Show compact capture notification</div>
+                    </div>
+                    <div class="setting-control">
+                      <button class="btn btn-sm" id="previewToastBtn">Preview Notification</button>
+                      <label class="switch">
+                        <input type="checkbox" id="optShowToast" checked />
+                        <span class="switch-track"><span class="switch-thumb"></span></span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 3. Composition -->
+              <div class="settings-section" id="set-composition">
+                <h2 class="section-heading">Composition</h2>
+                <div class="setting-card">
+                  <div class="setting-row">
+                    <div class="setting-label">Layout</div>
+                    <div class="segmented" id="setLayoutGroup">
+                      <button data-layout="vertical" class="active">Vertical Stack</button>
+                      <button data-layout="horizontal">Horizontal Row</button>
+                      <button data-layout="grid">2-Column Grid</button>
+                    </div>
+                  </div>
+
+                  <div class="setting-row">
+                    <div class="setting-label">Item Spacing</div>
+                    <div class="setting-control">
+                      <input type="range" id="rangeSpacing" min="0" max="32" value="12" />
+                      <span class="val-readout" id="valSpacing">12 px</span>
+                    </div>
+                  </div>
+
+                  <div class="setting-row">
+                    <div class="setting-label">Outer Padding</div>
+                    <div class="setting-control">
+                      <input type="range" id="rangePadding" min="0" max="48" value="16" />
+                      <span class="val-readout" id="valPadding">16 px</span>
+                    </div>
+                  </div>
+
+                  <div class="setting-row">
+                    <div class="setting-label">Corner Radius</div>
+                    <div class="setting-control">
+                      <input type="range" id="rangeRadius" min="0" max="16" value="6" />
+                      <span class="val-readout" id="valRadius">6 px</span>
+                    </div>
+                  </div>
+
+                  <div class="setting-row">
+                    <div class="setting-label">Canvas Background</div>
+                    <div class="segmented" id="canvasBgGroup">
+                      <button data-canvas-bg="transparent" class="active">Transparent</button>
+                      <button data-canvas-bg="dark">Dark</button>
+                      <button data-canvas-bg="light">Light</button>
+                    </div>
+                  </div>
+
+                  <div class="setting-row">
+                    <div class="setting-label">Auto-copy combined output after capture</div>
+                    <label class="switch">
+                      <input type="checkbox" id="optAutoCopy" />
+                      <span class="switch-track"><span class="switch-thumb"></span></span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 4. Batch Limits -->
+              <div class="settings-section" id="set-limits">
+                <h2 class="section-heading">Batch Limits</h2>
+
+                <div class="limit-warning" id="limitExceededBanner">
+                  <span id="limitExceededText">Active batch exceeds new limit.</span>
+                  <button class="btn btn-sm" id="trimBatchBtn">Trim to Limit</button>
+                </div>
+
+                <div class="setting-card">
+                  <div class="setting-row">
+                    <div>
+                      <div class="setting-label">Max Active Batch Size</div>
+                      <div class="setting-sub">Allowed range: 1 to 30 captures</div>
+                    </div>
+                    <div class="setting-control">
+                      <input type="range" id="rangeBatchLimit" min="1" max="30" value="10" />
+                      <div class="stepper">
+                        <button type="button" id="limitDecBtn" aria-label="Decrease limit">−</button>
+                        <input type="number" id="numBatchLimit" min="1" max="30" value="10" aria-label="Max batch size" />
+                        <button type="button" id="limitIncBtn" aria-label="Increase limit">+</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="setting-row">
+                    <div>
+                      <div class="setting-label">Limit Behavior</div>
+                      <div class="setting-sub">Action when active batch reaches max size</div>
+                    </div>
+                    <div class="segmented" id="limitBehaviorGroup">
+                      <button data-limit-behavior="block" class="active">Block</button>
+                      <button data-limit-behavior="fifo">Replace Oldest</button>
+                      <button data-limit-behavior="autosave">Auto-Save</button>
+                    </div>
+                  </div>
+
+                  <div class="setting-row">
+                    <div class="setting-label">History Retention</div>
+                    <div class="segmented" id="retentionGroup">
+                      <button data-retention="10">10</button>
+                      <button data-retention="25" class="active">25</button>
+                      <button data-retention="50">50</button>
+                      <button data-retention="100">100</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 5. Shortcuts -->
+              <div class="settings-section" id="set-shortcuts">
+                <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border-hairline);padding-bottom:6px;">
+                  <h2 style="font-size:14px;font-weight:600;">Shortcuts</h2>
+                  <button class="btn btn-sm btn-ghost" id="resetShortcutsBtn">Reset Defaults</button>
+                </div>
+                <div class="setting-card" id="shortcutsList"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Restore button if user minimizes or closes window -->
+    <button class="btn restore-pill" id="restoreWindowBtn">
+      <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
+      Restore EzSnip
+    </button>
+  </main>
+
+  <!-- ========================================================================
+       SCREEN 3: COMPACT CAPTURE NOTIFICATION (Bottom-Right Win32 Popup)
+       ======================================================================== -->
+  <aside class="capture-toast" id="captureToast" aria-live="polite" aria-label="Capture Notification">
+    <div class="toast-body">
+      <div class="toast-thumb" id="toastThumb"></div>
+      <div class="toast-info">
+        <div class="toast-top">
+          <div class="toast-title" id="toastTitle">Snip added · 3 / 10</div>
+          <button class="toast-close" id="toastCloseBtn" title="Dismiss">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+        <div class="toast-sub" id="toastSub">PerfMon · 640×240 px</div>
+        <div class="toast-actions">
+          <button class="btn btn-sm" id="toastCopyBtn">Copy</button>
+          <button class="btn btn-sm" id="toastOpenBtn">Open</button>
+          <button class="btn btn-sm btn-ghost" id="toastUndoBtn">Undo</button>
+        </div>
+      </div>
+    </div>
+    <div class="toast-progress">
+      <div class="toast-progress-fill" id="toastProgressFill" style="width:30%;"></div>
+    </div>
+  </aside>
+
+  <!-- Subtle Action Feedback Pill -->
+  <div class="feedback-pill" id="feedbackPill"></div>
+
+  <script>
+    /* ==========================================================================
+       INLINE SVG MOCK SCREENSHOT GENERATORS (Zero Raster Images)
+       ========================================================================== */
+    const MOCK_TEMPLATES = [
+      {
+        title: "VS Code · compositor.cpp",
+        w: 640,
+        h: 260,
+        svg: () => `
+          <svg viewBox="0 0 640 260" xmlns="http://www.w3.org/2000/svg">
+            <rect width="640" height="260" fill="#121215"/>
+            <rect width="640" height="28" fill="#18181C"/>
+            <circle cx="16" cy="14" r="4" fill="#3F3F46"/>
+            <circle cx="30" cy="14" r="4" fill="#3F3F46"/>
+            <circle cx="44" cy="14" r="4" fill="#3F3F46"/>
+            <rect x="64" y="6" width="140" height="22" rx="3" fill="#121215"/>
+            <text x="76" y="20" fill="#E4E4E7" font-family="monospace" font-size="11">compositor.cpp</text>
+            <rect x="0" y="28" width="44" height="232" fill="#151518"/>
+            <g fill="#52525B" font-family="monospace" font-size="11" text-anchor="end">
+              <text x="34" y="54">41</text><text x="34" y="76">42</text><text x="34" y="98">43</text>
+              <text x="34" y="120">44</text><text x="34" y="142">45</text><text x="34" y="164">46</text>
+              <text x="34" y="186">47</text><text x="34" y="208">48</text><text x="34" y="230">49</text>
+            </g>
+            <g font-family="monospace" font-size="12">
+              <text x="58" y="54" fill="#93C5FD">HRESULT</text><text x="116" y="54" fill="#FAFAFA">ComposeBatch(const Batch&amp; batch, BITMAP* out) {</text>
+              <text x="74" y="76" fill="#A1A1AA">if (batch.items.empty()) return E_INVALIDARG;</text>
+              <text x="74" y="98" fill="#FDBA74">int</text><text x="102" y="98" fill="#FAFAFA">cursorY = batch.padding;</text>
+              <text x="74" y="120" fill="#C4B5FD">for</text><text x="102" y="120" fill="#FAFAFA">(const auto&amp; snip : batch.items) {</text>
+              <text x="90" y="142" fill="#86EFAC">BitBlt</text><text x="138" y="142" fill="#FAFAFA">(hdcOut, batch.padding, cursorY, snip.w, snip.h, ...);</text>
+              <text x="90" y="164" fill="#FAFAFA">cursorY += snip.h + batch.spacing;</text>
+              <text x="74" y="186" fill="#FAFAFA">}</text>
+              <text x="74" y="208" fill="#C4B5FD">return</text><text x="124" y="208" fill="#86EFAC">S_OK</text><text x="156" y="208" fill="#FAFAFA">;</text>
+              <text x="58" y="230" fill="#FAFAFA">}</text>
+            </g>
+          </svg>`
+      },
+      {
+        title: "Terminal · build output",
+        w: 640,
+        h: 220,
+        svg: () => `
+          <svg viewBox="0 0 640 220" xmlns="http://www.w3.org/2000/svg">
+            <rect width="640" height="220" fill="#0B0B0D"/>
+            <rect width="640" height="26" fill="#16161A"/>
+            <text x="14" y="17" fill="#A1A1AA" font-family="monospace" font-size="11">PowerShell · x64 Release</text>
+            <g font-family="monospace" font-size="12">
+              <text x="16" y="52" fill="#71717A">PS C:\\src\\ezsnip&gt;</text><text x="144" y="52" fill="#FAFAFA">cmake --build build --config Release</text>
+              <text x="16" y="78" fill="#A1A1AA">[1/4] Building CXX object capture_gdi.obj</text>
+              <text x="16" y="100" fill="#A1A1AA">[2/4] Building CXX object dwm_acrylic.obj</text>
+              <text x="16" y="122" fill="#A1A1AA">[3/4] Building CXX object compositor.obj</text>
+              <text x="16" y="144" fill="#A1A1AA">[4/4] Linking CXX executable ezsnip.exe</text>
+              <text x="16" y="174" fill="#4ADE80">Build succeeded in 1.42s · binary size: 318 KB</text>
+              <text x="16" y="198" fill="#71717A">0 warnings, 0 errors</text>
+            </g>
+          </svg>`
+      },
+      {
+        title: "PerfMon · memory delta",
+        w: 640,
+        h: 240,
+        svg: () => `
+          <svg viewBox="0 0 640 240" xmlns="http://www.w3.org/2000/svg">
+            <rect width="640" height="240" fill="#111114"/>
+            <rect width="640" height="28" fill="#18181C"/>
+            <text x="14" y="18" fill="#E4E4E7" font-family="sans-serif" font-size="11.5" font-weight="600">Working Set · ezsnip.exe</text>
+            <text x="556" y="18" fill="#4ADE80" font-family="monospace" font-size="11">8.4 MB</text>
+            <g stroke="#27272A" stroke-width="1">
+              <line x1="20" y1="64" x2="620" y2="64"/>
+              <line x1="20" y1="108" x2="620" y2="108"/>
+              <line x1="20" y1="152" x2="620" y2="152"/>
+              <line x1="20" y1="196" x2="620" y2="196"/>
+            </g>
+            <polyline fill="none" stroke="#F97316" stroke-width="2"
+              points="20,174 80,170 140,164 200,148 260,152 320,136 380,140 440,126 500,130 560,122 620,124"/>
+            <polyline fill="none" stroke="#60A5FA" stroke-width="1.5" stroke-dasharray="4 3"
+              points="20,186 140,184 260,180 380,182 500,178 620,179"/>
+            <text x="20" y="220" fill="#71717A" font-family="monospace" font-size="10.5">00:00</text>
+            <text x="304" y="220" fill="#71717A" font-family="monospace" font-size="10.5">00:30</text>
+            <text x="588" y="220" fill="#71717A" font-family="monospace" font-size="10.5">01:00</text>
+          </svg>`
+      },
+      {
+        title: "WinSpy · HWND tree",
+        w: 640,
+        h: 230,
+        svg: () => `
+          <svg viewBox="0 0 640 230" xmlns="http://www.w3.org/2000/svg">
+            <rect width="640" height="230" fill="#101013"/>
+            <rect width="640" height="28" fill="#17171B"/>
+            <text x="14" y="18" fill="#E4E4E7" font-family="monospace" font-size="11">WinSpy++ · DWM Window Attributes</text>
+            <g font-family="monospace" font-size="11.5">
+              <text x="18" y="58" fill="#FDBA74">0x001A08F2</text><text x="114" y="58" fill="#FAFAFA">EzSnipMainWnd (DWMWA_SYSTEMBACKDROP_TYPE = 3)</text>
+              <text x="38" y="84" fill="#93C5FD">0x001A0904</text><text x="134" y="84" fill="#A1A1AA">DirectComposition Host Surface</text>
+              <text x="38" y="110" fill="#93C5FD">0x001A0918</text><text x="134" y="110" fill="#A1A1AA">CollectionListView (owner-draw)</text>
+              <text x="18" y="142" fill="#FDBA74">0x001A094C</text><text x="114" y="142" fill="#FAFAFA">EzSnipToastWnd (WS_EX_LAYERED | WS_EX_TOPMOST)</text>
+              <text x="18" y="174" fill="#71717A">DPI: 144 (150%) · Per-Monitor V2 Aware</text>
+              <text x="18" y="200" fill="#4ADE80">Frame Time: 0.9 ms (GDI + DWM)</text>
+            </g>
+          </svg>`
+      },
+      {
+        title: "Git Diff · hotkeys.cpp",
+        w: 640,
+        h: 240,
+        svg: () => `
+          <svg viewBox="0 0 640 240" xmlns="http://www.w3.org/2000/svg">
+            <rect width="640" height="240" fill="#121215"/>
+            <rect width="640" height="28" fill="#18181C"/>
+            <text x="14" y="18" fill="#E4E4E7" font-family="monospace" font-size="11">git diff src/hotkeys.cpp</text>
+            <rect x="0" y="68" width="640" height="24" fill="rgba(239,68,68,0.14)"/>
+            <rect x="0" y="92" width="640" height="24" fill="rgba(34,197,94,0.14)"/>
+            <rect x="0" y="116" width="640" height="24" fill="rgba(34,197,94,0.14)"/>
+            <g font-family="monospace" font-size="11.5">
+              <text x="16" y="54" fill="#71717A">@@ -18,4 +18,5 @@ bool RegisterGlobalHotkeys(HWND hwnd)</text>
+              <text x="16" y="84" fill="#FCA5A5">- RegisterHotKey(hwnd, ID_SNIP, MOD_ALT, 'S');</text>
+              <text x="16" y="108" fill="#86EFAC">+ RegisterHotKey(hwnd, ID_SNIP, MOD_ALT | MOD_SHIFT, 'S');</text>
+              <text x="16" y="132" fill="#86EFAC">+ RegisterHotKey(hwnd, ID_COPY, MOD_CONTROL | MOD_SHIFT, 'C');</text>
+              <text x="16" y="164" fill="#A1A1AA">  return true;</text>
+              <text x="16" y="190" fill="#A1A1AA">}</text>
+            </g>
+          </svg>`
+      }
+    ];
+
+    const ACCENT_PRESETS = ["#F97316", "#3B82F6", "#10B981", "#EAB308", "#EC4899", "#A855F7"];
+
+    const DEFAULT_SHORTCUTS = [
+      { id: "captureRegion", label: "Capture Region", keys: "Alt + Shift + S" },
+      { id: "captureWindow", label: "Capture Active Window", keys: "Alt + Shift + W" },
+      { id: "copyCombined",  label: "Copy Combined Batch", keys: "Ctrl + Shift + C" },
+      { id: "clearBatch",    label: "Clear Active Batch", keys: "Ctrl + Shift + X" },
+      { id: "toggleWindow",  label: "Toggle EzSnip Window", keys: "Alt + Shift + E" }
+    ];
+
+    /* ==========================================================================
+       APPLICATION STATE
+       ========================================================================== */
+    let nextSnipId = 4;
+    let nextHistoryId = 5;
+    let mockCursor = 3;
+    let toastPinned = true;
+    let toastTimer = null;
+    let feedbackTimer = null;
+    let recordingShortcutId = null;
+
+    const state = {
+      screen: "collection",
+      subtab: "active-batch",
+      settingsCat: "appearance",
+      theme: "dark",
+      material: "glass",
+      accent: "#F97316",
+      capture: {
+        mode: "region",
+        delay: 0,
+        cursor: false,
+        sound: true,
+        showToast: true
+      },
+      composition: {
+        layout: "vertical",
+        spacing: 12,
+        padding: 16,
+        radius: 6,
+        canvasBg: "transparent",
+        autoCopy: false
+      },
+      limits: {
+        maxBatch: 10,
+        behavior: "block",
+        retention: 25
+      },
+      shortcuts: DEFAULT_SHORTCUTS.map(s => ({ ...s })),
+      activeBatch: [
+        { id: 1, tpl: 0, title: MOCK_TEMPLATES[0].title, w: MOCK_TEMPLATES[0].w, h: MOCK_TEMPLATES[0].h },
+        { id: 2, tpl: 1, title: MOCK_TEMPLATES[1].title, w: MOCK_TEMPLATES[1].w, h: MOCK_TEMPLATES[1].h },
+        { id: 3, tpl: 2, title: MOCK_TEMPLATES[2].title, w: MOCK_TEMPLATES[2].w, h: MOCK_TEMPLATES[2].h }
+      ],
+      history: [
+        {
+          id: 1,
+          title: "DWM Backdrop Verification",
+          time: "14m ago",
+          layout: "vertical",
+          items: [
+            { tpl: 3, title: MOCK_TEMPLATES[3].title, w: 640, h: 230 },
+            { tpl: 1, title: MOCK_TEMPLATES[1].title, w: 640, h: 220 }
+          ]
+        },
+        {
+          id: 2,
+          title: "Hotkey Refactor Diff",
+          time: "1h ago",
+          layout: "vertical",
+          items: [
+            { tpl: 4, title: MOCK_TEMPLATES[4].title, w: 640, h: 240 },
+            { tpl: 0, title: MOCK_TEMPLATES[0].title, w: 640, h: 260 }
+          ]
+        },
+        {
+          id: 3,
+          title: "Release Build + Memory Profile",
+          time: "3h ago",
+          layout: "horizontal",
+          items: [
+            { tpl: 1, title: MOCK_TEMPLATES[1].title, w: 640, h: 220 },
+            { tpl: 2, title: MOCK_TEMPLATES[2].title, w: 640, h: 240 }
+          ]
+        },
+        {
+          id: 4,
+          title: "Compositor Baseline",
+          time: "Yesterday",
+          layout: "grid",
+          items: [
+            { tpl: 0, title: MOCK_TEMPLATES[0].title, w: 640, h: 260 },
+            { tpl: 2, title: MOCK_TEMPLATES[2].title, w: 640, h: 240 },
+            { tpl: 3, title: MOCK_TEMPLATES[3].title, w: 640, h: 230 }
+          ]
+        }
+      ],
+      lastToastSnipId: 3
+    };
+
+    /* ==========================================================================
+       DOM HELPERS
+       ========================================================================== */
+    const $ = (sel) => document.querySelector(sel);
+    const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+    function showFeedback(msg) {
+      const el = $("#feedbackPill");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(feedbackTimer);
+      feedbackTimer = setTimeout(() => el.classList.remove("show"), 1800);
+    }
+
+    function computeCompositeDims(items, comp) {
+      if (!items.length) return { w: 0, h: 0 };
+      const pad = comp.padding * 2;
+      const gap = comp.spacing;
+      if (comp.layout === "vertical") {
+        const w = Math.max(...items.map(i => i.w)) + pad;
+        const h = items.reduce((sum, i) => sum + i.h, 0) + gap * (items.length - 1) + pad;
+        return { w, h };
+      }
+      if (comp.layout === "horizontal") {
+        const w = items.reduce((sum, i) => sum + i.w, 0) + gap * (items.length - 1) + pad;
+        const h = Math.max(...items.map(i => i.h)) + pad;
+        return { w, h };
+      }
+      // 2-column grid
+      const cols = Math.min(2, items.length);
+      const rows = Math.ceil(items.length / 2);
+      const maxW = Math.max(...items.map(i => i.w));
+      let totalH = 0;
+      for (let r = 0; r < rows; r++) {
+        const rowItems = items.slice(r * 2, r * 2 + 2);
+        totalH += Math.max(...rowItems.map(i => i.h));
+      }
+      return {
+        w: maxW * cols + gap * (cols - 1) + pad,
+        h: totalH + gap * (rows - 1) + pad
+      };
+    }
+
+    /* ==========================================================================
+       RENDERERS
+       ========================================================================== */
+    function applyThemeAndMaterial() {
+      document.documentElement.setAttribute("data-theme", state.theme);
+      document.documentElement.setAttribute("data-material", state.material);
+      document.documentElement.style.setProperty("--accent", state.accent);
+
+      $$("[data-set-theme]").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.setTheme === state.theme);
+      });
+      $$("[data-set-material]").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.setMaterial === state.material);
+      });
+
+      $("#accentColorPicker").value = state.accent;
+      $("#accentHexInput").value = state.accent.toUpperCase();
+      $$(".preset-dot").forEach(dot => {
+        dot.classList.toggle("active", dot.dataset.color.toLowerCase() === state.accent.toLowerCase());
+      });
+    }
+
+    function renderBatchList() {
+      const list = $("#batchItemsList");
+      const count = state.activeBatch.length;
+      const max = state.limits.maxBatch;
+      const pct = Math.min(100, Math.round((count / max) * 100));
+
+      // Update counters & capacity meters
+      $("#titleBatchPill").textContent = `${count} / ${max}`;
+      $("#titleBatchPill").classList.toggle("at-limit", count >= max);
+      $("#subBatchCount").textContent = `${count}/${max}`;
+      $("#footerCapacityText").textContent = `${count} / ${max}`;
+      $("#footerCapacityFill").style.width = `${pct}%`;
+
+      // Check limit exceeded banner in Settings -> Batch Limits
+      const banner = $("#limitExceededBanner");
+      if (count > max) {
+        $("#limitExceededText").textContent = `Active batch has ${count} snips (limit is ${max}).`;
+        banner.classList.add("visible");
+      } else {
+        banner.classList.remove("visible");
+      }
+
+      if (!count) {
+        list.innerHTML = `
+          <div class="empty-state">
+            <svg class="ico" style="width:24px;height:24px;" viewBox="0 0 24 24"><path d="M4 8V5h3M20 8V5h-3M4 16v3h3M20 16v3h-3"/></svg>
+            <div style="font-size:12px;">Active batch is empty</div>
+          </div>`;
+        return;
+      }
+
+      list.innerHTML = state.activeBatch.map((item, idx) => `
+        <div class="snip-card" data-id="${item.id}">
+          <div class="snip-thumb">
+            ${MOCK_TEMPLATES[item.tpl].svg()}
+            <span class="snip-index">#${idx + 1}</span>
+          </div>
+          <div class="snip-meta">
+            <div class="snip-title" title="${item.title}">${item.title}</div>
+            <div class="snip-dims">${item.w} × ${item.h} px</div>
+          </div>
+          <div class="snip-actions">
+            <button class="btn btn-ghost btn-icon" data-move-up="${idx}" title="Move Up" ${idx === 0 ? "disabled" : ""}>
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M18 15l-6-6-6 6"/></svg>
+            </button>
+            <button class="btn btn-ghost btn-icon" data-move-down="${idx}" title="Move Down" ${idx === count - 1 ? "disabled" : ""}>
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <button class="btn btn-ghost btn-icon btn-del" data-del-snip="${item.id}" title="Remove">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderCombinedPreview() {
+      const stage = $("#previewStage");
+      const items = state.activeBatch;
+      const comp = state.composition;
+
+      // Sync layout segmented controls
+      $$("[data-layout]").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.layout === comp.layout);
+      });
+
+      if (!items.length) {
+        stage.innerHTML = `
+          <div class="empty-state">
+            <div style="font-size:12.5px;color:var(--text-secondary);">No captures in active batch</div>
+            <button class="btn btn-sm btn-accent-outline" onclick="simulateCapture()">+ Capture Region</button>
+          </div>`;
+        $("#compositeMeta").textContent = "0 × 0 px · 0 snips";
+        return;
+      }
+
+      const dims = computeCompositeDims(items, comp);
+      $("#compositeMeta").textContent = `${dims.w} × ${dims.h} px · ${items.length} ${items.length === 1 ? "snip" : "snips"}`;
+
+      let gridCols = "1fr";
+      let itemWidth = "340px";
+      if (comp.layout === "horizontal") {
+        gridCols = `repeat(${items.length}, 220px)`;
+        itemWidth = "220px";
+      } else if (comp.layout === "grid") {
+        gridCols = "repeat(2, 230px)";
+        itemWidth = "230px";
+      }
+
+      stage.innerHTML = `
+        <div class="composite-frame bg-${comp.canvasBg}" style="padding:${Math.round(comp.padding * 0.6)}px;">
+          <div class="composite-grid" style="grid-template-columns:${gridCols};gap:${Math.round(comp.spacing * 0.6)}px;">
+            ${items.map(item => `
+              <div class="composite-item" style="width:${itemWidth};border-radius:${comp.radius}px;">
+                ${MOCK_TEMPLATES[item.tpl].svg()}
+              </div>
+            `).join("")}
+          </div>
+        </div>`;
+    }
+
+    function renderHistory() {
+      const query = ($("#historySearch").value || "").trim().toLowerCase();
+      const filtered = state.history.filter(h => h.title.toLowerCase().includes(query));
+
+      $("#subHistoryCount").textContent = state.history.length;
+      $("#historyCountLabel").textContent = `${filtered.length} saved`;
+
+      const grid = $("#historyGrid");
+      if (!filtered.length) {
+        grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">No matching composites</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(h => {
+        const dims = computeCompositeDims(h.items, { ...state.composition, layout: h.layout });
+        const previewSnips = h.items.slice(0, 2);
+        return `
+          <article class="history-card">
+            <div class="history-preview">
+              ${previewSnips.map(s => `<div class="history-mini-snip">${MOCK_TEMPLATES[s.tpl].svg()}</div>`).join("")}
+            </div>
+            <div class="history-info">
+              <div class="history-title-row">
+                <div class="history-title" title="${h.title}">${h.title}</div>
+                <span class="history-time">${h.time}</span>
+              </div>
+              <div class="history-specs">${h.items.length} snips · ${dims.w} × ${dims.h} px</div>
+              <div class="history-actions">
+                <button class="btn btn-sm" data-hist-load="${h.id}" style="flex:1;">Load to Batch</button>
+                <button class="btn btn-sm" data-hist-copy="${h.id}">Copy</button>
+                <button class="btn btn-sm btn-ghost" data-hist-del="${h.id}" title="Delete">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    function renderShortcuts() {
+      const container = $("#shortcutsList");
+      container.innerHTML = state.shortcuts.map(s => `
+        <div class="setting-row">
+          <div class="setting-label">${s.label}</div>
+          <button class="hotkey-btn ${recordingShortcutId === s.id ? "recording" : ""}" data-record-hotkey="${s.id}">
+            ${recordingShortcutId === s.id ? "Press keys... (Esc)" : s.keys}
+          </button>
+        </div>
+      `).join("");
+
+      const regionKey = state.shortcuts.find(s => s.id === "captureRegion");
+      if (regionKey) {
+        $("#titleHotkeyHint").textContent = regionKey.keys.replace(/\s+/g, "");
+      }
+    }
+
+    function renderToast(snip, showNow = false) {
+      const toast = $("#captureToast");
+      const count = state.activeBatch.length;
+      const max = state.limits.maxBatch;
+      const pct = Math.min(100, Math.round((count / max) * 100));
+
+      const targetSnip = snip || state.activeBatch[state.activeBatch.length - 1];
+      if (targetSnip) {
+        state.lastToastSnipId = targetSnip.id;
+        $("#toastThumb").innerHTML = MOCK_TEMPLATES[targetSnip.tpl].svg();
+        $("#toastTitle").textContent = `Snip added · ${count} / ${max}`;
+        $("#toastSub").textContent = `${targetSnip.title.split("·")[0].trim()} · ${targetSnip.w}×${targetSnip.h} px`;
+      } else {
+        $("#toastTitle").textContent = `Batch empty · 0 / ${max}`;
+        $("#toastSub").textContent = "Ready for next capture";
+      }
+      $("#toastProgressFill").style.width = `${pct}%`;
+
+      if (showNow) {
+        toast.classList.remove("hidden");
+        clearTimeout(toastTimer);
+        if (!toastPinned) {
+          toastTimer = setTimeout(() => toast.classList.add("hidden"), 4500);
+        }
+      }
+    }
+
+    function renderAll() {
+      applyThemeAndMaterial();
+      renderBatchList();
+      renderCombinedPreview();
+      renderHistory();
+      renderShortcuts();
+      renderToast(null, false);
+    }
+
+    /* ==========================================================================
+       ACTIONS (Capture Simulation, Batch Limits, History, Undo)
+       ========================================================================== */
+    function showLimitStatus(msg) {
+      const el = $("#batchLimitStatus");
+      el.textContent = msg;
+      el.classList.add("visible");
+      setTimeout(() => el.classList.remove("visible"), 3000);
+    }
+
+    function saveBatchToHistory(auto = false) {
+      if (!state.activeBatch.length) {
+        showFeedback("Active batch is empty");
+        return;
+      }
+      const firstTitle = state.activeBatch[0].title.split("·")[0].trim();
+      state.history.unshift({
+        id: nextHistoryId++,
+        title: auto ? `Auto-saved · ${firstTitle}` : `Composite · ${firstTitle}`,
+        time: "Just now",
+        layout: state.composition.layout,
+        items: state.activeBatch.map(i => ({ tpl: i.tpl, title: i.title, w: i.w, h: i.h }))
+      });
+      if (state.history.length > state.limits.retention) {
+        state.history.length = state.limits.retention;
+      }
+      renderHistory();
+      if (!auto) showFeedback("Saved composite to History");
+    }
+
+    function simulateCapture() {
+      const max = state.limits.maxBatch;
+      if (state.activeBatch.length >= max) {
+        if (state.limits.behavior === "block") {
+          showLimitStatus(`Batch limit (${max}) reached. Clear or raise limit.`);
+          showFeedback(`Batch limit (${max}) reached`);
+          return;
+        } else if (state.limits.behavior === "fifo") {
+          state.activeBatch.shift();
+        } else if (state.limits.behavior === "autosave") {
+          saveBatchToHistory(true);
+          state.activeBatch = [];
+        }
+      }
+
+      const tplIdx = mockCursor % MOCK_TEMPLATES.length;
+      mockCursor++;
+      const tpl = MOCK_TEMPLATES[tplIdx];
+      const newSnip = {
+        id: nextSnipId++,
+        tpl: tplIdx,
+        title: tpl.title,
+        w: tpl.w,
+        h: tpl.h
+      };
+
+      state.activeBatch.push(newSnip);
+      renderBatchList();
+      renderCombinedPreview();
+
+      if (state.capture.showToast) {
+        renderToast(newSnip, true);
+      } else {
+        renderToast(newSnip, false);
+      }
+
+      if (state.composition.autoCopy) {
+        showFeedback("Captured & auto-copied combined output");
+      }
+    }
+
+    function updateBatchLimit(val) {
+      const clamped = Math.max(1, Math.min(30, parseInt(val, 10) || 1));
+      state.limits.maxBatch = clamped;
+      $("#rangeBatchLimit").value = clamped;
+      $("#numBatchLimit").value = clamped;
+      renderBatchList();
+      renderToast(null, false);
+    }
+
+    function setAccent(hex) {
+      if (/^#[0-9A-Fa-f]{6}$/.test(hex)) {
+        state.accent = hex.toUpperCase();
+        applyThemeAndMaterial();
+      }
+    }
+
+    /* ==========================================================================
+       EVENT BINDINGS
+       ========================================================================== */
+    function initEvents() {
+      // Accent presets
+      const presetsWrap = $("#accentPresets");
+      presetsWrap.innerHTML = ACCENT_PRESETS.map(c =>
+        `<button class="preset-dot" data-color="${c}" style="background:${c};" title="${c}" aria-label="Accent ${c}"></button>`
+      ).join("");
+
+      presetsWrap.addEventListener("click", (e) => {
+        const dot = e.target.closest(".preset-dot");
+        if (dot) setAccent(dot.dataset.color);
+      });
+
+      $("#accentColorPicker").addEventListener("input", (e) => setAccent(e.target.value));
+      $("#accentHexInput").addEventListener("change", (e) => {
+        let v = e.target.value.trim();
+        if (!v.startsWith("#")) v = "#" + v;
+        if (/^#[0-9A-Fa-f]{6}$/.test(v)) setAccent(v);
+        else e.target.value = state.accent;
+      });
+      $("#accentResetBtn").addEventListener("click", () => setAccent("#F97316"));
+
+      // Theme & Material switches (both in Proto Bar and Settings)
+      document.addEventListener("click", (e) => {
+        const themeBtn = e.target.closest("[data-set-theme]");
+        if (themeBtn) {
+          state.theme = themeBtn.dataset.setTheme;
+          applyThemeAndMaterial();
+        }
+        const matBtn = e.target.closest("[data-set-material]");
+        if (matBtn) {
+          state.material = matBtn.dataset.setMaterial;
+          applyThemeAndMaterial();
+        }
+      });
+
+      // Top-level screen tabs
+      $$("[data-screen]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.screen = btn.dataset.screen;
+          $$("[data-screen]").forEach(b => {
+            const active = b.dataset.screen === state.screen;
+            b.classList.toggle("active", active);
+            b.setAttribute("aria-selected", active);
+          });
+          $$(".screen").forEach(s => s.classList.toggle("active", s.id === `screen-${state.screen}`));
+        });
+      });
+
+      // Collection sub-tabs
+      $$("[data-subtab]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.subtab = btn.dataset.subtab;
+          $$("[data-subtab]").forEach(b => b.classList.toggle("active", b.dataset.subtab === state.subtab));
+          $("#subtab-active-batch").style.display = state.subtab === "active-batch" ? "flex" : "none";
+          $("#subtab-history").style.display = state.subtab === "history" ? "flex" : "none";
+        });
+      });
+
+      // Settings category nav
+      $$("[data-settings-cat]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.settingsCat = btn.dataset.settingsCat;
+          $$("[data-settings-cat]").forEach(b => b.classList.toggle("active", b.dataset.settingsCat === state.settingsCat));
+          $$(".settings-section").forEach(s => s.classList.toggle("active", s.id === `set-${state.settingsCat}`));
+        });
+      });
+
+      // Capture triggers
+      $("#protoSimulateBtn").addEventListener("click", simulateCapture);
+      $("#titleCaptureBtn").addEventListener("click", simulateCapture);
+      $("#paneCaptureBtn").addEventListener("click", simulateCapture);
+
+      // Batch list reorder & delete
+      $("#batchItemsList").addEventListener("click", (e) => {
+        const up = e.target.closest("[data-move-up]");
+        if (up) {
+          const idx = parseInt(up.dataset.moveUp, 10);
+          if (idx > 0) {
+            [state.activeBatch[idx - 1], state.activeBatch[idx]] = [state.activeBatch[idx], state.activeBatch[idx - 1]];
+            renderBatchList();
+            renderCombinedPreview();
+          }
+          return;
+        }
+        const down = e.target.closest("[data-move-down]");
+        if (down) {
+          const idx = parseInt(down.dataset.moveDown, 10);
+          if (idx < state.activeBatch.length - 1) {
+            [state.activeBatch[idx + 1], state.activeBatch[idx]] = [state.activeBatch[idx], state.activeBatch[idx + 1]];
+            renderBatchList();
+            renderCombinedPreview();
+          }
+          return;
+        }
+        const del = e.target.closest("[data-del-snip]");
+        if (del) {
+          const id = parseInt(del.dataset.delSnip, 10);
+          state.activeBatch = state.activeBatch.filter(i => i.id !== id);
+          renderBatchList();
+          renderCombinedPreview();
+          renderToast(null, false);
+        }
+      });
+
+      // Preview bar actions
+      $("#copyCombinedBtn").addEventListener("click", () => {
+        if (!state.activeBatch.length) return showFeedback("Nothing to copy");
+        showFeedback(`Copied combined image (${$("#compositeMeta").textContent})`);
+      });
+      $("#saveHistoryBtn").addEventListener("click", () => saveBatchToHistory(false));
+      $("#exportPngBtn").addEventListener("click", () => {
+        if (!state.activeBatch.length) return showFeedback("Nothing to export");
+        showFeedback("Exported ezsnip_composite.png");
+      });
+      $("#clearBatchBtn").addEventListener("click", () => {
+        if (!state.activeBatch.length) return;
+        state.activeBatch = [];
+        renderBatchList();
+        renderCombinedPreview();
+        renderToast(null, false);
+        showFeedback("Active batch cleared");
+      });
+
+      // History search & actions
+      $("#historySearch").addEventListener("input", renderHistory);
+      $("#historyGrid").addEventListener("click", (e) => {
+        const loadBtn = e.target.closest("[data-hist-load]");
+        if (loadBtn) {
+          const h = state.history.find(x => x.id === parseInt(loadBtn.dataset.histLoad, 10));
+          if (h) {
+            state.activeBatch = h.items.slice(0, state.limits.maxBatch).map(i => ({
+              id: nextSnipId++,
+              tpl: i.tpl,
+              title: i.title,
+              w: i.w,
+              h: i.h
+            }));
+            state.composition.layout = h.layout;
+            renderBatchList();
+            renderCombinedPreview();
+            // Switch back to Active Batch
+            document.querySelector('[data-subtab="active-batch"]').click();
+            showFeedback(`Loaded "${h.title}" into Active Batch`);
+          }
+          return;
+        }
+        const copyBtn = e.target.closest("[data-hist-copy]");
+        if (copyBtn) {
+          showFeedback("Copied saved composite to clipboard");
+          return;
+        }
+        const delBtn = e.target.closest("[data-hist-del]");
+        if (delBtn) {
+          const id = parseInt(delBtn.dataset.histDel, 10);
+          state.history = state.history.filter(x => x.id !== id);
+          renderHistory();
+        }
+      });
+
+      // Composition controls (synced between Collection sub-header & Settings)
+      document.addEventListener("click", (e) => {
+        const layoutBtn = e.target.closest("[data-layout]");
+        if (layoutBtn) {
+          state.composition.layout = layoutBtn.dataset.layout;
+          renderCombinedPreview();
+        }
+        const bgBtn = e.target.closest("[data-canvas-bg]");
+        if (bgBtn) {
+          state.composition.canvasBg = bgBtn.dataset.canvasBg;
+          $$("[data-canvas-bg]").forEach(b => b.classList.toggle("active", b.dataset.canvasBg === state.composition.canvasBg));
+          renderCombinedPreview();
+        }
+        const modeBtn = e.target.closest("[data-capture-mode]");
+        if (modeBtn) {
+          state.capture.mode = modeBtn.dataset.captureMode;
+          $$("[data-capture-mode]").forEach(b => b.classList.toggle("active", b.dataset.captureMode === state.capture.mode));
+        }
+        const delayBtn = e.target.closest("[data-delay]");
+        if (delayBtn) {
+          state.capture.delay = parseInt(delayBtn.dataset.delay, 10);
+          $$("[data-delay]").forEach(b => b.classList.toggle("active", parseInt(b.dataset.delay, 10) === state.capture.delay));
+        }
+        const behBtn = e.target.closest("[data-limit-behavior]");
+        if (behBtn) {
+          state.limits.behavior = behBtn.dataset.limitBehavior;
+          $$("[data-limit-behavior]").forEach(b => b.classList.toggle("active", b.dataset.limitBehavior === state.limits.behavior));
+        }
+        const retBtn = e.target.closest("[data-retention]");
+        if (retBtn) {
+          state.limits.retention = parseInt(retBtn.dataset.retention, 10);
+          $$("[data-retention]").forEach(b => b.classList.toggle("active", parseInt(b.dataset.retention, 10) === state.limits.retention));
+        }
+      });
+
+      $("#rangeSpacing").addEventListener("input", (e) => {
+        state.composition.spacing = parseInt(e.target.value, 10);
+        $("#valSpacing").textContent = `${state.composition.spacing} px`;
+        renderCombinedPreview();
+      });
+      $("#rangePadding").addEventListener("input", (e) => {
+        state.composition.padding = parseInt(e.target.value, 10);
+        $("#valPadding").textContent = `${state.composition.padding} px`;
+        renderCombinedPreview();
+      });
+      $("#rangeRadius").addEventListener("input", (e) => {
+        state.composition.radius = parseInt(e.target.value, 10);
+        $("#valRadius").textContent = `${state.composition.radius} px`;
+        renderCombinedPreview();
+      });
+
+      // Toggles
+      $("#optCursor").addEventListener("change", (e) => state.capture.cursor = e.target.checked);
+      $("#optSound").addEventListener("change", (e) => state.capture.sound = e.target.checked);
+      $("#optShowToast").addEventListener("change", (e) => state.capture.showToast = e.target.checked);
+      $("#optAutoCopy").addEventListener("change", (e) => state.composition.autoCopy = e.target.checked);
+
+      // Batch limit slider + stepper (strictly 1-30)
+      $("#rangeBatchLimit").addEventListener("input", (e) => updateBatchLimit(e.target.value));
+      $("#numBatchLimit").addEventListener("change", (e) => updateBatchLimit(e.target.value));
+      $("#limitDecBtn").addEventListener("click", () => updateBatchLimit(state.limits.maxBatch - 1));
+      $("#limitIncBtn").addEventListener("click", () => updateBatchLimit(state.limits.maxBatch + 1));
+      $("#trimBatchBtn").addEventListener("click", () => {
+        state.activeBatch = state.activeBatch.slice(0, state.limits.maxBatch);
+        renderBatchList();
+        renderCombinedPreview();
+        renderToast(null, false);
+        showFeedback(`Trimmed active batch to ${state.limits.maxBatch}`);
+      });
+
+      // Shortcuts recorder
+      $("#shortcutsList").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-record-hotkey]");
+        if (!btn) return;
+        const id = btn.dataset.recordHotkey;
+        recordingShortcutId = recordingShortcutId === id ? null : id;
+        renderShortcuts();
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (!recordingShortcutId) return;
+        e.preventDefault();
+        if (e.key === "Escape") {
+          recordingShortcutId = null;
+          renderShortcuts();
+          return;
+        }
+        if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return;
+        const parts = [];
+        if (e.ctrlKey) parts.push("Ctrl");
+        if (e.altKey) parts.push("Alt");
+        if (e.shiftKey) parts.push("Shift");
+        const keyName = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+        parts.push(keyName);
+        const combo = parts.join(" + ");
+        const target = state.shortcuts.find(s => s.id === recordingShortcutId);
+        if (target) target.keys = combo;
+        recordingShortcutId = null;
+        renderShortcuts();
+        showFeedback(`Shortcut updated: ${combo}`);
+      });
+
+      $("#resetShortcutsBtn").addEventListener("click", () => {
+        state.shortcuts = DEFAULT_SHORTCUTS.map(s => ({ ...s }));
+        recordingShortcutId = null;
+        renderShortcuts();
+        showFeedback("Shortcuts reset to defaults");
+      });
+
+      // Toast controls
+      $("#protoToastBtn").addEventListener("click", () => {
+        const toast = $("#captureToast");
+        if (toast.classList.contains("hidden")) {
+          toastPinned = true;
+          $("#protoToastBtn").textContent = "Toast: Pinned";
+          renderToast(null, true);
+        } else {
+          toastPinned = false;
+          $("#protoToastBtn").textContent = "Toast: Hidden";
+          toast.classList.add("hidden");
+        }
+      });
+
+      $("#previewToastBtn").addEventListener("click", () => renderToast(null, true));
+
+      $("#toastCloseBtn").addEventListener("click", () => {
+        toastPinned = false;
+        $("#protoToastBtn").textContent = "Toast: Hidden";
+        $("#captureToast").classList.add("hidden");
+      });
+
+      $("#toastCopyBtn").addEventListener("click", () => {
+        showFeedback("Copied latest capture to clipboard");
+      });
+
+      $("#toastOpenBtn").addEventListener("click", () => {
+        $("#appWindow").classList.remove("minimized");
+        $("#restoreWindowBtn").classList.remove("visible");
+        document.querySelector('[data-screen="collection"]').click();
+        document.querySelector('[data-subtab="active-batch"]').click();
+      });
+
+      $("#toastUndoBtn").addEventListener("click", () => {
+        if (!state.activeBatch.length) return;
+        state.activeBatch.pop();
+        renderBatchList();
+        renderCombinedPreview();
+        renderToast(null, false);
+        showFeedback("Undid last capture");
+      });
+
+      // Win32 Caption buttons
+      $("#winMaxBtn").addEventListener("click", () => {
+        $("#appWindow").classList.toggle("maximized");
+      });
+      $("#winMinBtn").addEventListener("click", () => {
+        $("#appWindow").classList.add("minimized");
+        $("#restoreWindowBtn").classList.add("visible");
+      });
+      $("#winCloseBtn").addEventListener("click", () => {
+        $("#appWindow").classList.add("minimized");
+        $("#restoreWindowBtn").classList.add("visible");
+        showFeedback("EzSnip minimized to system tray");
+      });
+      $("#restoreWindowBtn").addEventListener("click", () => {
+        $("#appWindow").classList.remove("minimized");
+        $("#restoreWindowBtn").classList.remove("visible");
+      });
+    }
+
+    // Boot
+    initEvents();
+    renderAll();
+  </script>
+</body>
+</html>

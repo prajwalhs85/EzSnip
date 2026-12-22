@@ -75,6 +75,7 @@ pub fn resize_lanczos3(
 }
 
 mod adaptive;
+pub(crate) use adaptive::encode_scroll;
 mod ocr;
 pub use adaptive::compose_from_paths;
 #[cfg(test)]

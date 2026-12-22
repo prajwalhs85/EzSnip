@@ -279,13 +279,20 @@ pub fn get_virtual_screen_bounds() -> Rect {
 /// Must be called BEFORE showing any capture overlay so the overlay is never included.
 pub fn capture_virtual_screen() -> Result<VirtualScreenSnapshot, String> {
     let bounds = get_virtual_screen_bounds();
+    let windows = enumerate_visible_windows(bounds, None).windows;
+    Ok(VirtualScreenSnapshot {
+        bounds,
+        windows,
+        image: capture_region(bounds)?,
+    })
+}
+
+pub fn capture_region(bounds: Rect) -> Result<CapturedImage, String> {
     let width = bounds.width();
     let height = bounds.height();
-    if width <= 0 || height <= 0 {
-        return Err("Virtual screen has zero dimensions".to_string());
+    if bounds.is_empty() || bounds.intersection(get_virtual_screen_bounds()) != Some(bounds) {
+        return Err("Capture region outside desktop".into());
     }
-
-    let windows = enumerate_visible_windows(bounds);
 
     unsafe {
         let screen_dc = GetDC(HWND::default());
@@ -332,17 +339,22 @@ pub fn capture_virtual_screen() -> Result<VirtualScreenSnapshot, String> {
         }
 
         let old_obj = SelectObject(mem_dc, hbitmap);
-        let blt_res = BitBlt(
-            mem_dc,
-            0,
-            0,
-            width,
-            height,
-            screen_dc,
-            bounds.left,
-            bounds.top,
-            SRCCOPY | CAPTUREBLT,
-        );
+        let blt_res = if old_obj.is_invalid() {
+            Err(windows::core::Error::from_win32())
+        } else {
+            BitBlt(
+                mem_dc,
+                0,
+                0,
+                width,
+                height,
+                screen_dc,
+                bounds.left,
+                bounds.top,
+                SRCCOPY | CAPTUREBLT,
+            )
+            .and_then(|_| windows::Win32::Graphics::Gdi::GdiFlush().ok())
+        };
 
         let byte_len = (width as usize) * (height as usize) * 4;
         let mut bgra = vec![0u8; byte_len];
@@ -361,14 +373,10 @@ pub fn capture_virtual_screen() -> Result<VirtualScreenSnapshot, String> {
 
         blt_res.map_err(|e| format!("BitBlt failed: {e}"))?;
 
-        Ok(VirtualScreenSnapshot {
-            bounds,
-            image: CapturedImage {
-                width: width as u32,
-                height: height as u32,
-                bgra,
-            },
-            windows,
+        Ok(CapturedImage {
+            width: width as u32,
+            height: height as u32,
+            bgra,
         })
     }
 }
@@ -377,13 +385,25 @@ struct EnumState {
     own_pid: u32,
     virtual_bounds: Rect,
     windows: Vec<Rect>,
+    point: Option<(i32, i32)>,
+    target: Option<HWND>,
 }
 
-fn enumerate_visible_windows(virtual_bounds: Rect) -> Vec<Rect> {
+pub fn scroll_target(region: Rect) -> Option<HWND> {
+    let center = (
+        region.left + region.width() / 2,
+        region.top + region.height() / 2,
+    );
+    enumerate_visible_windows(get_virtual_screen_bounds(), Some(center)).target
+}
+
+fn enumerate_visible_windows(virtual_bounds: Rect, point: Option<(i32, i32)>) -> EnumState {
     let mut state = EnumState {
         own_pid: unsafe { GetCurrentProcessId() },
         virtual_bounds,
         windows: Vec::new(),
+        point,
+        target: None,
     };
 
     unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
@@ -425,7 +445,21 @@ fn enumerate_visible_windows(virtual_bounds: Rect) -> Vec<Rect> {
         if let Some(clipped) = r.intersection(state.virtual_bounds) {
             // Skip tiny/invisible helper windows.
             if clipped.width() >= 16 && clipped.height() >= 16 {
-                state.windows.push(clipped);
+                if let Some((x, y)) = state.point {
+                    use windows::Win32::UI::WindowsAndMessaging::{
+                        GetWindowLongPtrW, GWL_EXSTYLE, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
+                    };
+                    if clipped.contains(x, y)
+                        && GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32
+                            & (WS_EX_NOACTIVATE | WS_EX_TRANSPARENT).0
+                            == 0
+                    {
+                        state.target = Some(hwnd);
+                        return BOOL(0);
+                    }
+                } else {
+                    state.windows.push(clipped);
+                }
             }
         }
 
@@ -438,7 +472,7 @@ fn enumerate_visible_windows(virtual_bounds: Rect) -> Vec<Rect> {
             LPARAM(&mut state as *mut EnumState as isize),
         );
     }
-    state.windows
+    state
 }
 
 /// Finds the topmost window rectangle under `(x, y)` in virtual-screen coordinates.

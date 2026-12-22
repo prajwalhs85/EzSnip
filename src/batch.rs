@@ -12,6 +12,7 @@ pub struct BatchItem {
     pub file_path: PathBuf,
 }
 
+#[derive(Clone)]
 pub struct BatchStore {
     base_dir: PathBuf,
     active_dir: PathBuf,
@@ -128,6 +129,42 @@ impl BatchStore {
             .map_err(|e| format!("Failed to persist batch manifest: {e}"))
     }
 
+    pub fn active_dir(&self) -> PathBuf {
+        self.active_dir.clone()
+    }
+
+    // Operate on detached metadata so publishing cannot reenter a RefCell borrow.
+    pub fn commit_scroll(
+        mut self,
+        path: PathBuf,
+        size: (u32, u32),
+        new_batch: bool,
+        publish: impl FnOnce() -> Result<(), String>,
+    ) -> Result<Self, String> {
+        let previous = self.serialize_manifest();
+        let archive = new_batch && !self.is_empty();
+        self.items.push(BatchItem {
+            id: self.next_id,
+            width: size.0,
+            height: size.1,
+            timestamp_label: crate::format_local_time(),
+            file_path: path,
+        });
+        self.next_id += 1;
+        self.generation = self.generation.wrapping_add(1);
+        let result = if archive {
+            self.archive_with(true, publish).map(|_| ())
+        } else {
+            self.save_manifest().and_then(|_| publish())
+        };
+        if let Err(e) = result {
+            fs::write(self.manifest_path(), previous)
+                .map_err(|err| format!("{e}. Manifest rollback failed: {err}"))?;
+            return Err(e);
+        }
+        Ok(self)
+    }
+
     pub fn generation(&self) -> u64 {
         self.generation
     }
@@ -210,6 +247,13 @@ impl BatchStore {
         self.archive(false)
     }
     pub fn archive(&mut self, retain_latest: bool) -> Result<Option<PathBuf>, String> {
+        self.archive_with(retain_latest, || Ok(()))
+    }
+    fn archive_with(
+        &mut self,
+        retain_latest: bool,
+        publish: impl FnOnce() -> Result<(), String>,
+    ) -> Result<Option<PathBuf>, String> {
         use crate::logger::log_info;
         let count = self.items.len().saturating_sub(usize::from(retain_latest));
         log_info("batch", "checking active items");
@@ -269,6 +313,16 @@ impl BatchStore {
         if let Err(e) = fs::write(self.manifest_path(), self.manifest_for(&remaining, next)) {
             let _ = fs::write(self.manifest_path(), snapshot);
             return Err(format!("Failed to reset manifest: {e}"));
+        }
+        if let Err(e) = publish() {
+            for item in &self.items[..count] {
+                if let Some(name) = item.file_path.file_name() {
+                    let _ = fs::remove_file(archive_dir.join(name));
+                }
+            }
+            let _ = fs::remove_file(archive_dir.join("manifest.txt"));
+            let _ = fs::remove_dir(archive_dir);
+            return Err(e);
         }
         log_info("batch", "manifest reset; clearing archived entries");
         for item in self.items.drain(..count) {

@@ -14,23 +14,19 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetFocus, ReleaseCapture, SetCapture, VK_1, VK_2, VK_3, VK_ESCAPE, VK_F, VK_N, VK_R, VK_RETURN,
-    VK_S, VK_TAB, VK_W,
+    GetFocus, ReleaseCapture, SetCapture, VK_1, VK_2, VK_3, VK_ESCAPE, VK_F, VK_L, VK_N, VK_R,
+    VK_RETURN, VK_S, VK_TAB, VK_W,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetForegroundWindow,
-    GetMessageW, LoadCursorW, PostQuitMessage, RegisterClassExW, SetForegroundWindow, SetWindowPos,
-    ShowWindow, TranslateMessage, CS_HREDRAW, CS_VREDRAW, HWND_TOPMOST, IDC_ARROW, IDC_CROSS, MSG,
-    SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_SHOW, WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN, WM_KILLFOCUS,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WM_RBUTTONUP, WM_SETFOCUS, WM_SYSKEYDOWN,
-    WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    GetMessageW, LoadCursorW, PostQuitMessage, RegisterClassExW, SetWindowPos, ShowWindow,
+    TranslateMessage, CS_HREDRAW, CS_VREDRAW, HWND_TOPMOST, IDC_ARROW, IDC_CROSS, MSG,
+    SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_SHOWNOACTIVATE, WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN,
+    WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WM_RBUTTONUP, WM_SETFOCUS,
+    WM_SYSKEYDOWN, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
 use crate::capture::{find_window_at, CapturedImage, Rect, VirtualScreenSnapshot};
-use crate::ui::icons::{
-    draw_tabler_icon, ICON_APP_WINDOW, ICON_CROP, ICON_DOWNLOAD, ICON_MAXIMIZE, ICON_SQUARE_PLUS,
-    ICON_X,
-};
 use crate::ui::theme::{Theme, UiConfig};
 use crate::ui::tray::to_wide_null;
 
@@ -78,6 +74,7 @@ fn shortcut(vk: u16) -> Option<&'static str> {
         (VK_S, "S"),
         (VK_F, "F"),
         (VK_N, "N"),
+        (VK_L, "L"),
         (VK_RETURN, "Enter"),
         (VK_1, "1"),
         (VK_2, "2"),
@@ -115,14 +112,16 @@ fn toolbar_layout_icon_only_controls_and_new_batch_toggle() {
     let (_tr_norm, btns_norm) = build_toolbar_layout(bounds, false);
     assert_eq!(btns_norm.len(), 5);
     assert!(!btns_norm.iter().any(|b| b.id == BTN_NEW_BATCH));
+    assert!(!btns_norm.iter().any(|b| b.id == BTN_SCROLL));
 
     let (_tr_batch, btns_batch) = build_toolbar_layout(bounds, true);
     assert_eq!(btns_batch.len(), 6);
     let new_btn = btns_batch.iter().find(|b| b.id == BTN_NEW_BATCH).unwrap();
     assert_eq!(new_btn.tooltip, "New Batch (N)");
+    assert!(!btns_batch.iter().any(|b| b.id == BTN_SCROLL));
     for b in &btns_batch {
-        assert_eq!(b.rect.right - b.rect.left, 38);
-        assert_eq!(b.rect.bottom - b.rect.top, 36);
+        assert_eq!(b.rect.right - b.rect.left, 40);
+        assert_eq!(b.rect.bottom - b.rect.top, 38);
     }
 }
 #[derive(Debug, Clone)]
@@ -130,6 +129,7 @@ pub struct CaptureResult {
     pub image: CapturedImage,
     pub save_png: bool,
     pub new_batch: bool,
+    pub scroll: Option<Rect>,
 }
 
 struct ToolbarButton {
@@ -144,9 +144,14 @@ const BTN_FULLSCREEN: usize = 3;
 const BTN_SAVE_PNG: usize = 4;
 const BTN_CANCEL: usize = 5;
 const BTN_NEW_BATCH: usize = 6;
+const SCROLL_AVAILABLE: bool = false;
+const BTN_SCROLL: usize = 7;
 
 struct OverlayState {
+    previous: Option<super::focus::Target>,
     snapshot: VirtualScreenSnapshot,
+    batch_usage: Option<(usize, usize)>,
+    scroll_enabled: bool,
     mode: CaptureMode,
     allow_new_batch: bool,
     new_batch: bool,
@@ -178,6 +183,7 @@ impl OverlayState {
         snapshot: VirtualScreenSnapshot,
         initial_mode: CaptureMode,
         allow_new_batch: bool,
+        theme: Theme,
     ) -> Result<Self, String> {
         let w = snapshot.bounds.width();
         let h = snapshot.bounds.height();
@@ -232,8 +238,11 @@ impl OverlayState {
             let (toolbar_rect, buttons) = build_toolbar_layout(snapshot.bounds, allow_new_batch);
 
             let mut state = Self {
+                previous: None,
                 snapshot,
                 mode: initial_mode,
+                batch_usage: None,
+                scroll_enabled: false,
                 allow_new_batch,
                 new_batch: false,
                 save_png_after: false,
@@ -252,7 +261,7 @@ impl OverlayState {
                 back_dc,
                 back_bmp,
                 font,
-                theme: Theme::from_system(),
+                theme,
                 buttons,
                 toolbar_rect,
             };
@@ -309,22 +318,47 @@ impl OverlayState {
                 .image
                 .crop(self.snapshot.bounds.left, self.snapshot.bounds.top, rect)
         {
+            if self.allow_new_batch {
+                crate::logger::log_info(
+                    "overlay",
+                    &format!(
+                        "selection scroll={} mode={:?} size={}x{}",
+                        self.scroll_enabled && self.mode != CaptureMode::Fullscreen,
+                        self.mode,
+                        cropped.width,
+                        cropped.height
+                    ),
+                );
+            }
             self.result = Some(CaptureResult {
                 image: cropped,
+                scroll: (self.scroll_enabled && self.mode != CaptureMode::Fullscreen)
+                    .then_some(rect),
                 save_png: self.save_png_after,
                 new_batch: self.allow_new_batch && self.new_batch,
             });
-            unsafe {
-                let _ = DestroyWindow(hwnd);
+            self.close(hwnd);
+        }
+    }
+
+    fn close(&mut self, hwnd: HWND) {
+        use windows::Win32::UI::WindowsAndMessaging::{SetWindowLongPtrW, GWLP_USERDATA};
+        unsafe {
+            // Foreground handoff and destruction can synchronously reenter the
+            // procedure. Stop dispatching to the borrowed state before both.
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+            if let Some(previous) = self.previous.take() {
+                super::focus::restore(hwnd, previous, self.result.as_ref().and_then(|r| r.scroll));
             }
+            let _ = DestroyWindow(hwnd);
+            // WM_DESTROY no longer sees state. End only the nested overlay pump.
+            PostQuitMessage(0);
         }
     }
 
     fn cancel(&mut self, hwnd: HWND) {
         self.cancelled = true;
-        unsafe {
-            let _ = DestroyWindow(hwnd);
-        }
+        self.close(hwnd);
     }
 
     fn hit_test_toolbar(&self, client_pt: POINT) -> Option<usize> {
@@ -360,7 +394,7 @@ impl OverlayState {
                     let _ = BitBlt(self.back_dc, cx, cy, cw, ch, self.orig_dc, cx, cy, SRCCOPY);
 
                     // Draw crisp accent border around selection
-                    let pen = CreatePen(PS_SOLID, 2, COLORREF(0x00F8BD38)); // #38BDF8 in COLORREF (BGR)
+                    let pen = CreatePen(PS_SOLID, 2, self.theme.accent);
                     let old_pen = SelectObject(self.back_dc, pen);
                     let old_brush = SelectObject(self.back_dc, GetStockObject(HOLLOW_BRUSH));
                     let _ = windows::Win32::Graphics::Gdi::Rectangle(
@@ -392,8 +426,8 @@ impl OverlayState {
     unsafe fn draw_badge(&self, x: i32, y: i32, text: &str) {
         let badge_w = 104;
         let badge_h = 24;
-        let bg_brush = CreateSolidBrush(COLORREF(0x00241E1A));
-        let border_pen = CreatePen(PS_SOLID, 1, COLORREF(0x00605248));
+        let bg_brush = CreateSolidBrush(self.theme.surface);
+        let border_pen = CreatePen(PS_SOLID, 1, self.theme.border);
         let old_brush = SelectObject(self.back_dc, bg_brush);
         let old_pen = SelectObject(self.back_dc, border_pen);
         let _ = RoundRect(self.back_dc, x, y, x + badge_w, y + badge_h, 6, 6);
@@ -404,7 +438,7 @@ impl OverlayState {
 
         let old_font = SelectObject(self.back_dc, self.font);
         let _ = SetBkMode(self.back_dc, TRANSPARENT);
-        let _ = SetTextColor(self.back_dc, COLORREF(0x00FFFFFF));
+        let _ = SetTextColor(self.back_dc, self.theme.text_primary);
         let mut rect = RECT {
             left: x,
             top: y,
@@ -429,8 +463,8 @@ impl OverlayState {
                 tr,
                 self.theme.surface,
                 218,
-                self.theme.border,
-                UiConfig::CORNER_RADIUS,
+                Some(self.theme.border),
+                14,
             );
         } else {
             let bg_brush = CreateSolidBrush(self.theme.surface);
@@ -460,66 +494,56 @@ impl OverlayState {
                 BTN_REGION => self.mode == CaptureMode::Region,
                 BTN_WINDOW => self.mode == CaptureMode::Window,
                 BTN_FULLSCREEN => self.mode == CaptureMode::Fullscreen,
+                BTN_SCROLL => self.scroll_enabled,
                 BTN_NEW_BATCH => self.new_batch,
                 BTN_SAVE_PNG => self.save_png_after,
                 _ => false,
             };
             let hovered = self.hover_btn == Some(btn.id);
 
-            let fill_color = if active && btn.id == BTN_SAVE_PNG {
-                self.theme.success
-            } else if active {
-                self.theme.accent
-            } else if hovered {
-                self.theme.surface
-            } else {
-                self.theme.surface_alt
-            };
-            let border_color = if active {
-                self.theme.accent_border
-            } else if hovered {
-                self.theme.text_secondary
-            } else {
-                self.theme.border
-            };
-            let brush = CreateSolidBrush(fill_color);
-            let pen = CreatePen(PS_SOLID, if active { 2 } else { 1 }, border_color);
-            let ob = SelectObject(self.back_dc, brush);
-            let op = SelectObject(self.back_dc, pen);
-            let _ = RoundRect(
-                self.back_dc,
-                btn.rect.left,
-                btn.rect.top,
-                btn.rect.right,
-                btn.rect.bottom,
-                UiConfig::BUTTON_RADIUS * 2,
-                UiConfig::BUTTON_RADIUS * 2,
-            );
-            SelectObject(self.back_dc, op);
-            SelectObject(self.back_dc, ob);
-            let _ = DeleteObject(brush);
-            let _ = DeleteObject(pen);
-
-            if active && btn.id != BTN_SAVE_PNG {
-                let ind_rect = RECT {
-                    left: btn.rect.left + 11,
-                    top: btn.rect.bottom - 4,
-                    right: btn.rect.right - 11,
-                    bottom: btn.rect.bottom - 1,
+            let r = btn.rect;
+            let cx = (r.left + r.right) / 2;
+            let cy = (r.top + r.bottom) / 2;
+            if btn.id == BTN_CANCEL
+                || btn.id == BTN_NEW_BATCH
+                || (btn.id == BTN_SAVE_PNG && !self.allow_new_batch)
+            {
+                let sep = RECT {
+                    left: r.left - 8,
+                    right: r.left - 7,
+                    top: cy - 10,
+                    bottom: cy + 10,
                 };
-                let ind_brush = CreateSolidBrush(COLORREF(0x00FFFFFF));
-                let _ = windows::Win32::Graphics::Gdi::FillRect(self.back_dc, &ind_rect, ind_brush);
-                let _ = DeleteObject(ind_brush);
+                let brush = CreateSolidBrush(self.theme.border);
+                windows::Win32::Graphics::Gdi::FillRect(self.back_dc, &sep, brush);
+                let _ = DeleteObject(brush);
             }
-
-            let icon_color = if active || hovered || btn.id == BTN_CANCEL {
-                COLORREF(0x00FFFFFF)
+            if hovered || active {
+                let alpha = match (self.theme.is_dark, hovered) {
+                    (true, true) => 19,
+                    (true, false) => 12,
+                    (false, true) => 14,
+                    (false, false) => 9,
+                };
+                draw_glass_panel(self.back_dc, r, self.theme.text_primary, alpha, None, 9);
+            }
+            if active {
+                let indicator = RECT {
+                    left: cx - 9,
+                    right: cx + 9,
+                    top: r.bottom - 5,
+                    bottom: r.bottom - 3,
+                };
+                draw_glass_panel(self.back_dc, indicator, self.theme.accent, 255, None, 1);
+            }
+            let color = if active {
+                self.theme.accent
+            } else if hovered && btn.id == BTN_CANCEL {
+                self.theme.error
             } else {
-                self.theme.text_secondary
+                self.theme.text_primary
             };
-            let ix = btn.rect.left + (btn.rect.right - btn.rect.left - 22) / 2;
-            let iy = btn.rect.top + (btn.rect.bottom - btn.rect.top - 22) / 2;
-            draw_toolbar_icon(self.back_dc, btn.id, ix, iy, icon_color);
+            draw_toolbar_icon(self.back_dc, btn.id, cx - 10, cy - 10, color);
         }
 
         if let Some(hid) = self.hover_btn {
@@ -563,6 +587,32 @@ impl OverlayState {
             }
         }
 
+        if self.allow_new_batch {
+            let mut r = RECT {
+                left: tr.left,
+                right: tr.right,
+                top: tr.bottom + 3,
+                bottom: tr.bottom + 30,
+            };
+            let (count, limit) = self.batch_usage.unwrap_or_default();
+            let label = if self.new_batch {
+                format!("New Batch  •  0/{limit}  •  N to undo")
+            } else if count >= limit {
+                format!("{count}/{limit} full  •  N New Batch")
+            } else {
+                format!("{count}/{limit}  •  N New Batch")
+            };
+            let _ = SetTextColor(self.back_dc, self.theme.text_primary);
+            let brush = CreateSolidBrush(self.theme.surface);
+            windows::Win32::Graphics::Gdi::FillRect(self.back_dc, &r, brush);
+            let _ = DeleteObject(brush);
+            let _ = DrawTextW(
+                self.back_dc,
+                &mut label.encode_utf16().collect::<Vec<_>>(),
+                &mut r,
+                DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+            );
+        }
         SelectObject(self.back_dc, old_font);
     }
 }
@@ -586,7 +636,7 @@ unsafe fn draw_glass_panel(
     rect: RECT,
     base_color: COLORREF,
     alpha: u8,
-    border_color: COLORREF,
+    border_color: Option<COLORREF>,
     radius: i32,
 ) {
     let w = (rect.right - rect.left).max(1);
@@ -609,12 +659,32 @@ unsafe fn draw_glass_panel(
             SourceConstantAlpha: 255,
             AlphaFormat: 1, // AC_SRC_ALPHA
         };
-        let _ = AlphaBlend(dst_dc, rect.left, rect.top, w, h, tmp_dc, 0, 0, 1, 1, blend);
+        use windows::Win32::Graphics::Gdi::{
+            CreateRoundRectRgn, ExtSelectClipRgn, RestoreDC, SaveDC, RGN_AND,
+        };
+        let saved = SaveDC(dst_dc);
+        if saved != 0 {
+            let clip = CreateRoundRectRgn(
+                rect.left,
+                rect.top,
+                rect.right + 1,
+                rect.bottom + 1,
+                radius * 2,
+                radius * 2,
+            );
+            let _ = ExtSelectClipRgn(dst_dc, clip, RGN_AND);
+            let _ = AlphaBlend(dst_dc, rect.left, rect.top, w, h, tmp_dc, 0, 0, 1, 1, blend);
+            let _ = RestoreDC(dst_dc, saved);
+            let _ = DeleteObject(clip);
+        }
         SelectObject(tmp_dc, old);
         let _ = DeleteObject(bmp);
     }
     let _ = DeleteDC(tmp_dc);
 
+    let Some(border_color) = border_color else {
+        return;
+    };
     let pen = CreatePen(PS_SOLID, 1, border_color);
     let old_pen = SelectObject(dst_dc, pen);
     let old_brush = SelectObject(dst_dc, GetStockObject(HOLLOW_BRUSH));
@@ -633,16 +703,48 @@ unsafe fn draw_glass_panel(
 }
 
 unsafe fn draw_toolbar_icon(hdc: HDC, id: usize, x: i32, y: i32, color: COLORREF) {
-    let icon = match id {
-        BTN_REGION => ICON_CROP,
-        BTN_WINDOW => ICON_APP_WINDOW,
-        BTN_FULLSCREEN => ICON_MAXIMIZE,
-        BTN_NEW_BATCH => ICON_SQUARE_PLUS,
-        BTN_SAVE_PNG => ICON_DOWNLOAD,
-        BTN_CANCEL => ICON_X,
+    macro_rules! mask {
+        ($name:literal) => {
+            include_bytes!(concat!(env!("OUT_DIR"), "/", $name, ".mask"))
+        };
+    }
+    let coverage = match id {
+        BTN_REGION => mask!("rectangle"),
+        BTN_WINDOW => mask!("window"),
+        BTN_FULLSCREEN => mask!("fullscreen"),
+        BTN_SCROLL => mask!("scroll-capture"),
+        BTN_NEW_BATCH => mask!("new-batch"),
+        BTN_SAVE_PNG => mask!("save-png"),
+        BTN_CANCEL => mask!("close"),
         _ => return,
     };
-    draw_tabler_icon(hdc, icon, x, y, 22, 2, color);
+    let Ok((bitmap, ptr)) = create_top_down_dib(hdc, 20, 20) else {
+        return;
+    };
+    let dc = CreateCompatibleDC(hdc);
+    if !dc.is_invalid() {
+        let [r, g, b, _] = color.0.to_le_bytes();
+        for (px, &a) in std::slice::from_raw_parts_mut(ptr, 1600)
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(coverage)
+        {
+            let premul = |c: u8| ((c as u16 * a as u16 + 127) / 255) as u8;
+            *px = [premul(b), premul(g), premul(r), a];
+        }
+        let old = SelectObject(dc, bitmap);
+        let blend = BLENDFUNCTION {
+            BlendOp: 0,
+            BlendFlags: 0,
+            SourceConstantAlpha: 255,
+            AlphaFormat: 1,
+        };
+        let _ = AlphaBlend(hdc, x, y, 20, 20, dc, 0, 0, 20, 20, blend);
+        SelectObject(dc, old);
+        let _ = DeleteDC(dc);
+    }
+    let _ = DeleteObject(bitmap);
 }
 
 unsafe fn create_top_down_dib(
@@ -672,7 +774,7 @@ unsafe fn create_top_down_dib(
     Ok((hbmp, ptr as *mut u8))
 }
 
-fn monitor_rect_at(vx: i32, vy: i32) -> Option<Rect> {
+pub(crate) fn monitor_rect_at(vx: i32, vy: i32) -> Option<Rect> {
     unsafe {
         let hmon = MonitorFromPoint(POINT { x: vx, y: vy }, MONITOR_DEFAULTTOPRIMARY);
         let mut info = MONITORINFO {
@@ -699,16 +801,19 @@ fn build_toolbar_layout(virtual_bounds: Rect, allow_new_batch: bool) -> (RECT, V
         (BTN_FULLSCREEN, "Fullscreen (F)"),
     ];
     if allow_new_batch {
+        if SCROLL_AVAILABLE {
+            specs.push((BTN_SCROLL, "Scroll Capture (L)"));
+        }
         specs.push((BTN_NEW_BATCH, "New Batch (N)"));
     }
     specs.push((BTN_SAVE_PNG, "Save PNG (S)"));
     specs.push((BTN_CANCEL, "Cancel (Esc)"));
 
     let pad = 8;
-    let gap = 6;
-    let btn_w = 38;
-    let btn_h = 36;
-    let total_w: i32 = btn_w * (specs.len() as i32) + gap * (specs.len() as i32 - 1) + pad * 2;
+    let gap = 2;
+    let btn_w = 40;
+    let btn_h = 38;
+    let total_w: i32 = btn_w * (specs.len() as i32) + gap * (specs.len() as i32 - 1) + pad * 2 + 26;
     let left = primary_local_cx - total_w / 2;
     let top = primary_local_top;
     let toolbar_rect = RECT {
@@ -721,6 +826,9 @@ fn build_toolbar_layout(virtual_bounds: Rect, allow_new_batch: bool) -> (RECT, V
     let mut buttons = Vec::with_capacity(specs.len());
     let mut cur_x = left + pad;
     for (id, tooltip) in specs {
+        if id == BTN_CANCEL || id == BTN_NEW_BATCH || (!allow_new_batch && id == BTN_SAVE_PNG) {
+            cur_x += 13;
+        }
         buttons.push(ToolbarButton {
             id,
             tooltip,
@@ -748,10 +856,19 @@ fn get_xy_lparam(lparam: LPARAM) -> POINT {
 pub fn run_capture_overlay(
     snapshot: VirtualScreenSnapshot,
     initial_mode: CaptureMode,
-    allow_new_batch: bool,
+    batch_usage: Option<(usize, usize)>,
+    theme: Theme,
 ) -> Result<(Option<CaptureResult>, CaptureMode), String> {
+    let allow_new_batch = batch_usage.is_some();
+    let previous = super::focus::Target::current();
     let bounds = snapshot.bounds;
-    let mut state = Box::new(OverlayState::new(snapshot, initial_mode, allow_new_batch)?);
+    let mut state = Box::new(OverlayState::new(
+        snapshot,
+        initial_mode,
+        allow_new_batch,
+        theme,
+    )?);
+    state.batch_usage = batch_usage;
     let state_ptr = &mut *state as *mut OverlayState;
 
     let class_name = to_wide_null("EzSnipOverlayClass");
@@ -786,7 +903,7 @@ pub fn run_capture_overlay(
         )
         .map_err(|e| format!("CreateWindowExW for overlay failed: {e}"))?;
 
-        let _ = ShowWindow(hwnd, SW_SHOW);
+        let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         let _ = SetWindowPos(
             hwnd,
             HWND_TOPMOST,
@@ -796,7 +913,17 @@ pub fn run_capture_overlay(
             bounds.height(),
             SWP_SHOWWINDOW | SWP_NOACTIVATE,
         );
-        let activated = SetForegroundWindow(hwnd).as_bool();
+        let activated = super::focus::activate(hwnd, previous);
+        if !activated {
+            use windows::Win32::UI::WindowsAndMessaging::{SetWindowLongPtrW, GWLP_USERDATA};
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+            super::focus::restore(hwnd, previous, None);
+            let _ = DestroyWindow(hwnd);
+            return Err(
+                "Could not focus capture overlay. Return to the target window and retry.".into(),
+            );
+        }
+        state.previous = Some(previous);
         trace_focus(
             hwnd,
             &format!("open batch={allow_new_batch} activated={activated}"),
@@ -894,9 +1021,22 @@ unsafe extern "system" fn overlay_wnd_proc(
         }
         _ => {}
     }
+    use windows::Win32::UI::WindowsAndMessaging::{
+        PostMessageW, WA_INACTIVE, WM_ACTIVATE, WM_CLOSE,
+    };
+    if msg == WM_ACTIVATE {
+        if wparam.0 as u16 == WA_INACTIVE as u16 && (*ptr).previous.is_some() {
+            let _ = PostMessageW(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
+        }
+        return DefWindowProcW(hwnd, msg, wparam, lparam);
+    }
     let state = &mut *ptr;
 
     match msg {
+        WM_CLOSE => {
+            state.cancel(hwnd);
+            LRESULT(0)
+        }
         WM_ERASEBKGND => LRESULT(1),
         WM_PAINT => {
             state.paint(hwnd);
@@ -919,6 +1059,25 @@ unsafe extern "system" fn overlay_wnd_proc(
             if vk == VK_ESCAPE.0 {
                 crate::logger::log_info("overlay", "Esc cancel");
                 state.cancel(hwnd);
+            } else if SCROLL_AVAILABLE && state.allow_new_batch && vk == VK_L.0 {
+                if lparam.0 & (1 << 30) == 0 && !state.dragging {
+                    state.scroll_enabled = !state.scroll_enabled;
+                    if state.mode == CaptureMode::Fullscreen {
+                        state.mode = CaptureMode::Region;
+                        state.selection = None;
+                    }
+                    let _ = InvalidateRect(hwnd, None, false);
+                }
+                trace_focus(
+                    hwnd,
+                    &format!(
+                        "L repeat={} dragging={} scroll={} mode={:?}",
+                        lparam.0 & (1 << 30) != 0,
+                        state.dragging,
+                        state.scroll_enabled,
+                        state.mode
+                    ),
+                );
             } else if state.allow_new_batch && key_toggles_new_batch(vk) {
                 if lparam.0 & (1 << 30) != 0 {
                     crate::logger::log_info("overlay", "Ignored repeated N");
@@ -983,9 +1142,19 @@ unsafe extern "system" fn overlay_wnd_proc(
                     }
                     BTN_FULLSCREEN => {
                         let v = state.client_to_virtual(pt);
+                        state.mode = CaptureMode::Fullscreen;
                         let rect = monitor_rect_at(v.x, v.y).unwrap_or(state.snapshot.bounds);
                         state.complete_with_rect(hwnd, rect);
                         return LRESULT(0);
+                    }
+                    BTN_SCROLL if SCROLL_AVAILABLE => {
+                        if state.allow_new_batch {
+                            state.scroll_enabled = !state.scroll_enabled;
+                            if state.mode == CaptureMode::Fullscreen {
+                                state.mode = CaptureMode::Region;
+                                state.selection = None;
+                            }
+                        }
                     }
                     BTN_NEW_BATCH => {
                         if state.allow_new_batch {
@@ -1030,7 +1199,16 @@ unsafe extern "system" fn overlay_wnd_proc(
             LRESULT(0)
         }
         WM_LBUTTONUP => {
+            if state.scroll_enabled {
+                crate::logger::log_info(
+                    "overlay",
+                    &format!("scroll mouse up dragging={}", state.dragging),
+                );
+            }
             if state.dragging {
+                if state.scroll_enabled {
+                    state.update_hover(get_xy_lparam(lparam));
+                }
                 state.dragging = false;
                 let _ = ReleaseCapture();
                 let pt = get_xy_lparam(lparam);
@@ -1084,6 +1262,7 @@ fn n_message_and_repeat_survive_overlay_destruction_and_batch_commit() {
             },
             CaptureMode::Region,
             true,
+            Theme::dark(),
         )
         .unwrap(),
     );
@@ -1172,6 +1351,7 @@ fn queued_overlay_shortcuts_execute_in_normal_and_batch_windows() {
                         },
                         Region,
                         batch,
+                        Theme::dark(),
                     )
                     .unwrap(),
                 );
@@ -1200,8 +1380,20 @@ fn queued_overlay_shortcuts_execute_in_normal_and_batch_windows() {
                     let _ = TranslateMessage(&msg);
                     DispatchMessageW(&msg);
                 };
+                send(VK_L, 1);
+                send(VK_L, 1 << 30 | 1);
+                assert!(!state.scroll_enabled);
+                send(VK_L, 1);
+                assert!(!state.scroll_enabled);
                 send(VK_N, 1);
                 assert_eq!(state.new_batch, batch);
+                send(VK_L, 1);
+                assert_eq!((state.scroll_enabled, state.new_batch), (false, batch));
+                send(VK_N, 1);
+                assert_eq!((state.scroll_enabled, state.new_batch), (false, false));
+                send(VK_N, 1);
+                send(VK_L, 1);
+                assert_eq!((state.scroll_enabled, state.new_batch), (false, batch));
                 for (key, mode) in [
                     (VK_TAB, Window),
                     (VK_TAB, Region),
@@ -1221,6 +1413,12 @@ fn queued_overlay_shortcuts_execute_in_normal_and_batch_windows() {
                 assert!(!state.save_png_after);
                 send(VK_S, 1);
                 send(VK_W, 1);
+                let scroll = batch && finish == VK_RETURN;
+                if scroll {
+                    send(VK_L, 1);
+                    assert_eq!(state.mode, Window);
+                    assert!(!state.scroll_enabled);
+                }
                 state.selection = Some(Rect::new(0, 0, 16, 16));
                 send(finish, 1);
                 assert!(!IsWindow(hwnd).as_bool());
@@ -1232,6 +1430,7 @@ fn queued_overlay_shortcuts_execute_in_normal_and_batch_windows() {
                     let r = state.result.take().unwrap();
                     assert!(r.save_png);
                     assert_eq!(r.new_batch, batch);
+                    assert_eq!(r.scroll, None);
                     assert_eq!(r.image.width, if finish == VK_RETURN { 16 } else { 64 });
                 }
                 let mut quit = MSG::default();
@@ -1239,4 +1438,76 @@ fn queued_overlay_shortcuts_execute_in_normal_and_batch_windows() {
             }
         }
     }
+}
+#[cfg(test)]
+pub(crate) fn queued_scroll_drag(cycle: usize) -> CaptureResult {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        PeekMessageW, PostMessageW, HWND_MESSAGE, PM_REMOVE, WM_QUIT,
+    };
+    let bounds = Rect::new(0, 0, 400, 400);
+    let mut state = Box::new(
+        OverlayState::new(
+            VirtualScreenSnapshot {
+                bounds,
+                image: CapturedImage {
+                    width: 400,
+                    height: 400,
+                    bgra: vec![255; 400 * 400 * 4],
+                },
+                windows: vec![bounds],
+            },
+            CaptureMode::Region,
+            true,
+            Theme::dark(),
+        )
+        .unwrap(),
+    );
+    unsafe {
+        let module = GetModuleHandleW(None).unwrap();
+        let name = to_wide_null(&format!("EzSnipScrollDragTest{cycle}"));
+        let wc = WNDCLASSEXW {
+            cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
+            lpfnWndProc: Some(overlay_wnd_proc),
+            hInstance: module.into(),
+            lpszClassName: PCWSTR(name.as_ptr()),
+            ..Default::default()
+        };
+        assert_ne!(RegisterClassExW(&wc), 0);
+        let hwnd = CreateWindowExW(
+            Default::default(),
+            wc.lpszClassName,
+            None,
+            Default::default(),
+            0,
+            0,
+            0,
+            0,
+            HWND_MESSAGE,
+            None,
+            module,
+            Some((&mut *state as *mut OverlayState).cast()),
+        )
+        .unwrap();
+        let mut msg = MSG::default();
+        // Exercise dormant session code without exposing a user shortcut.
+        state.scroll_enabled = true;
+        for (id, key, data) in [
+            (WM_KEYDOWN, VK_N.0, 1),
+            (WM_LBUTTONDOWN, 1, 150 << 16 | 20),
+            (WM_MOUSEMOVE, 1, 220 << 16 | 100),
+            (WM_LBUTTONUP, 0, 350 << 16 | 320),
+        ] {
+            PostMessageW(hwnd, id, WPARAM(key as usize), LPARAM(data)).unwrap();
+            assert!(PeekMessageW(&mut msg, hwnd, id, id, PM_REMOVE).as_bool());
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        assert!(PeekMessageW(&mut msg, None, WM_QUIT, WM_QUIT, PM_REMOVE).as_bool());
+    }
+    assert!(state.scroll_enabled);
+    assert_eq!(state.mode, CaptureMode::Region);
+    let result = state.result.take().unwrap();
+    assert_eq!(result.scroll, Some(Rect::new(20, 150, 320, 350)));
+    assert_eq!((result.image.width, result.image.height), (300, 200));
+    result
 }

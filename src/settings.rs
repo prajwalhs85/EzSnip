@@ -9,6 +9,7 @@ use windows::Win32::System::Registry::{
 
 use crate::compose::BatchLayout;
 use crate::ui::overlay::CaptureMode;
+use crate::ui::theme::{format_hex_rgb, parse_hex_rgb, ThemeMode, DEFAULT_ACCENT_RGB};
 use crate::ui::tray::to_wide_null;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -128,14 +129,19 @@ pub struct AppSettings {
     pub intercept_win_shift_s: bool,
     /// Batch capture shortcut `Win+Shift+A` (default `true`).
     pub intercept_win_shift_a: bool,
+    pub automatic_scroll: bool,
     /// Preferred composition layout for batch captures.
     pub batch_layout: BatchLayout,
     /// Toast notification auto-dismiss duration in milliseconds (`1000..=10000`).
     pub notification_duration_ms: u32,
     /// Launch silently in system tray at Windows startup (`HKCU\...\Run`).
     pub launch_at_startup: bool,
-    /// Active batch capacity limit (`5..=30`, default `15`). Independent of history retention.
+    /// Active batch capacity limit (`1..=30`, default `10`). Independent of history retention.
     pub max_batch_items: usize,
+    /// Appearance mode: System, Dark, or Light.
+    pub theme_mode: ThemeMode,
+    /// Accent color in `0x00RRGGBB` format (default `#F97316`).
+    pub accent_color_rgb: u32,
 }
 
 impl Default for AppSettings {
@@ -145,10 +151,13 @@ impl Default for AppSettings {
             max_session_items: None,
             intercept_win_shift_s: false,
             intercept_win_shift_a: true,
+            automatic_scroll: true,
             batch_layout: BatchLayout::SmartGrid,
             notification_duration_ms: crate::ui::theme::UiConfig::NOTIFICATION_DURATION_MS,
-            launch_at_startup: false,
-            max_batch_items: 15,
+            launch_at_startup: true,
+            max_batch_items: 10,
+            theme_mode: ThemeMode::System,
+            accent_color_rgb: DEFAULT_ACCENT_RGB,
         }
     }
 }
@@ -203,6 +212,7 @@ impl AppSettings {
                     "intercept_win_shift_s" => {
                         settings.intercept_win_shift_s = v.trim() == "true";
                     }
+                    "automatic_scroll" => settings.automatic_scroll = v.trim() != "false",
                     "intercept_win_shift_a" => {
                         settings.intercept_win_shift_a = v.trim() != "false";
                     }
@@ -223,7 +233,15 @@ impl AppSettings {
                     }
                     "max_batch_items" => {
                         if let Ok(n) = v.trim().parse::<usize>() {
-                            settings.max_batch_items = n.clamp(5, 30);
+                            settings.max_batch_items = n.clamp(1, 30);
+                        }
+                    }
+                    "theme_mode" => {
+                        settings.theme_mode = ThemeMode::parse(v);
+                    }
+                    "accent_color" => {
+                        if let Some(rgb) = parse_hex_rgb(v) {
+                            settings.accent_color_rgb = rgb;
                         }
                     }
                     _ => {}
@@ -249,12 +267,15 @@ impl AppSettings {
             BatchLayout::Horizontal => "horizontal",
         };
         format!(
-            "last_capture_mode={mode_str}\nmax_session_items={retention_str}\nintercept_win_shift_s={}\nintercept_win_shift_a={}\nbatch_layout={layout_str}\nnotification_duration_ms={}\nlaunch_at_startup={}\nmax_batch_items={}\n",
+            "last_capture_mode={mode_str}\nmax_session_items={retention_str}\nintercept_win_shift_s={}\nintercept_win_shift_a={}\nautomatic_scroll={}\nbatch_layout={layout_str}\nnotification_duration_ms={}\nlaunch_at_startup={}\nmax_batch_items={}\ntheme_mode={}\naccent_color={}\n",
             self.intercept_win_shift_s,
             self.intercept_win_shift_a,
+            self.automatic_scroll,
             self.notification_duration_ms.clamp(1000, 10_000),
             self.launch_at_startup,
-            self.max_batch_items.clamp(5, 30)
+            self.max_batch_items.clamp(1, 30),
+            self.theme_mode.as_str(),
+            format_hex_rgb(self.accent_color_rgb),
         )
     }
 }
@@ -305,6 +326,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn batch_limits() {
+        for (raw, expected) in [("", 10), ("0", 1), ("1", 1), ("15", 15), ("31", 30)] {
+            assert_eq!(
+                AppSettings::parse(&format!("max_batch_items={raw}")).max_batch_items,
+                expected
+            );
+        }
+    }
+    #[test]
+    fn existing_settings_enable_automatic_scroll_unless_explicitly_disabled() {
+        assert!(AppSettings::parse("intercept_win_shift_a=true").automatic_scroll);
+        assert!(!AppSettings::parse("automatic_scroll=false").automatic_scroll);
+    }
+
+    #[test]
+    fn default_startup_enabled_and_preserves_explicit_disable() {
+        assert!(AppSettings::default().launch_at_startup);
+        assert!(AppSettings::parse("intercept_win_shift_a=true").launch_at_startup);
+        assert!(!AppSettings::parse("launch_at_startup=false").launch_at_startup);
+    }
+
+    #[test]
     fn settings_roundtrip_preserves_shortcuts_mode_and_layout() {
         let path = std::env::temp_dir().join(format!("ezsnip_settings_{}.ini", std::process::id()));
         let s = AppSettings {
@@ -312,10 +355,13 @@ mod tests {
             max_session_items: Some(50),
             intercept_win_shift_s: true,
             intercept_win_shift_a: false,
+            automatic_scroll: false,
             batch_layout: BatchLayout::Horizontal,
             notification_duration_ms: 4500,
             launch_at_startup: true,
             max_batch_items: 22,
+            theme_mode: ThemeMode::Dark,
+            accent_color_rgb: 0x0022_C55E,
         };
         s.save(&path).unwrap();
         let loaded = AppSettings::load(&path);

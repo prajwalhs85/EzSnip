@@ -260,6 +260,17 @@ pub fn compose_from_paths(
     run(paths, layout, Profile::load(c.clone()), epoch)
 }
 
+pub(crate) fn encode_scroll(img: &CapturedImage) -> Result<Vec<u8>, String> {
+    let limit = Profile::load(ComposeConfig::default()).limit;
+    let png = encode(img, limit)?;
+    if png.len() > limit {
+        return Err(format!(
+            "Scroll exceeds PNG limit ({limit} bytes). Capture a shorter section."
+        ));
+    }
+    Ok(png)
+}
+
 fn encode(img: &CapturedImage, limit: usize) -> Result<Vec<u8>, String> {
     let rgba = img.to_rgba();
     let mut best = vec![];
@@ -348,12 +359,15 @@ fn run(
             }
         }
         check()?;
-        let skip = if profile.original || profile.provider.is_some() {
+        let scroll = path
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with("scroll_"));
+        let skip = if scroll || profile.original || profile.provider.is_some() {
             0
         } else {
             previous.as_ref().map_or(0, |p| overlap(p, &img))
         };
-        let scale = if profile.original || profile.provider.is_some() {
+        let scale = if scroll || profile.original || profile.provider.is_some() {
             1.
         } else {
             ocr::height(&img).map_or(1., |h| (profile.min_text as f64 / h as f64).clamp(0.85, 1.))

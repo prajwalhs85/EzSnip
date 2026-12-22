@@ -67,3 +67,10 @@ pub fn log_error(component: &str, message: &str) {
 pub fn log_info(component: &str, message: &str) {
     log_event("INFO", component, message);
 }
+
+/// Opt-in diagnostic build. Metadata only, no titles, pixels or key data.
+pub fn scroll_trace(message: impl FnOnce() -> String) {
+    if option_env!("EZSNIP_S32_TRACE") == Some("1") {
+        log_info("s32", &message())
+    }
+}

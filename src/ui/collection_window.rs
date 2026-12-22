@@ -3,7 +3,7 @@ use std::ffi::c_void;
 use std::rc::Rc;
 
 use windows::core::PCWSTR;
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, CreateDIBSection, CreateFontW,
     CreatePen, CreateSolidBrush, DeleteDC, DeleteObject, DrawTextW, EndPaint, FillRect, GetDC,
@@ -39,6 +39,8 @@ pub const BATCH_UI_NEW: usize = 2;
 pub const BATCH_UI_LAYOUT_GRID: usize = 3;
 pub const BATCH_UI_LAYOUT_VERT: usize = 4;
 pub const BATCH_UI_LAYOUT_HORIZ: usize = 5;
+pub const BATCH_UI_OPEN_SETTINGS: usize = 6;
+pub const BATCH_UI_OPEN_BATCH_LIMIT: usize = 7;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CollectionTab {
@@ -81,6 +83,10 @@ struct UiButton {
 const BTN_EXPORT: usize = 20;
 const BTN_COPY_NEXT: usize = 21;
 const BTN_SAVE_ALL: usize = 22;
+const BTN_SETTINGS: usize = 23;
+const BTN_BATCH_COUNT: usize = 24;
+
+const SETTINGS_ICON_MASK: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/settings.mask"));
 
 fn save_pages(path: &std::path::Path, pages: &[Vec<u8>]) -> Result<String, String> {
     use std::io::Write;
@@ -130,6 +136,7 @@ struct CollectionWindowState {
     composition: Rc<RefCell<Option<CompositionResult>>>,
     layout: BatchLayout,
     batch_limit: usize,
+    dpi: u32,
     tab: CollectionTab,
     theme: Theme,
     selected_id: Option<u64>,
@@ -138,6 +145,7 @@ struct CollectionWindowState {
     scroll_y: i32,
     preview: Option<CachedPreview>,
     status_msg: String,
+    hover_card: Option<u64>,
     hover_btn: Option<usize>,
     buttons: Vec<UiButton>,
     card_rects: Vec<(u64, RECT, RECT)>, // (id, card_rect, checkbox_rect)
@@ -181,7 +189,7 @@ impl CollectionWindowState {
         };
         let font_regular = unsafe {
             CreateFontW(
-                -12,
+                -13,
                 0,
                 0,
                 0,
@@ -208,6 +216,7 @@ impl CollectionWindowState {
             composition,
             layout,
             batch_limit,
+            dpi: 96,
             tab: initial_tab,
             theme,
             selected_id,
@@ -218,6 +227,7 @@ impl CollectionWindowState {
             status_msg: String::new(),
             history_job: None,
             history_pages: None,
+            hover_card: None,
             hover_btn: None,
             buttons: Vec::new(),
             card_rects: Vec::new(),
@@ -302,37 +312,99 @@ impl CollectionWindowState {
         }
     }
 
+    fn enabled(&self, id: usize) -> bool {
+        match id {
+            BTN_MOVE_UP | BTN_MOVE_DOWN | BTN_DELETE => {
+                let col = self.collection.borrow();
+                col.items()
+                    .iter()
+                    .position(|item| Some(item.id) == self.selected_id)
+                    .is_some_and(|i| match id {
+                        BTN_MOVE_UP => i > 0,
+                        BTN_MOVE_DOWN => i + 1 < col.len(),
+                        _ => true,
+                    })
+            }
+            BTN_CLEAR => self.collection.borrow().len() != 0,
+            BTN_COPY | BTN_SAVE_PNG => self.selected_id.is_some(),
+            BTN_BATCH_UNDO => !self.batch.borrow().is_empty(),
+            BTN_COMBINE_COPY | BTN_COMBINE_SAVE if self.tab == CollectionTab::Batch => {
+                self.preview.is_some()
+            }
+            _ => true,
+        }
+    }
+
+    fn scale_px(&self, px: i32) -> i32 {
+        (px * self.dpi as i32 + 48) / 96
+    }
+
+    fn tooltip(&self, id: usize) -> Option<&'static str> {
+        match id {
+            BTN_SETTINGS => Some("Settings"),
+            BTN_BATCH_COUNT => Some("Change active batch limit"),
+            _ => None,
+        }
+    }
+
     fn rebuild_layout(&mut self) {
         self.buttons.clear();
         let hist_count = self.collection.borrow().len();
         let batch_count = self.batch.borrow().len();
 
-        // Top-left tab buttons
+        // Top-left tab buttons + clickable batch count pill
         self.buttons.push(UiButton {
             id: BTN_TAB_HISTORY,
             label: format!("History ({hist_count})"),
             rect: RECT {
-                left: 12,
+                left: 170,
                 top: 11,
-                right: 126,
+                right: 284,
                 bottom: 41,
             },
             active: self.tab == CollectionTab::History,
         });
         self.buttons.push(UiButton {
             id: BTN_TAB_BATCH,
-            label: format!("Active Batch ({batch_count}/{})", self.batch_limit),
+            label: "Active Batch".to_string(),
             rect: RECT {
-                left: 132,
+                left: 12,
                 top: 11,
-                right: 282,
+                right: 112,
                 bottom: 41,
             },
             active: self.tab == CollectionTab::Batch,
         });
+        self.buttons.push(UiButton {
+            id: BTN_BATCH_COUNT,
+            label: format!("{batch_count}/{}", self.batch_limit),
+            rect: RECT {
+                left: 114,
+                top: 14,
+                right: 164,
+                bottom: 38,
+            },
+            active: false,
+        });
 
-        let right = self.client_w - 14;
+        let right = self.client_w - 16;
         let bar_y = self.client_h - 44;
+
+        // Top-right Settings gear button (36x36px DPI-scaled, always visible on both tabs)
+        let gear_hit = self.scale_px(36);
+        let gear_top = ((HEADER_H - gear_hit) / 2).max(2);
+        self.buttons.push(UiButton {
+            id: BTN_SETTINGS,
+            label: String::new(),
+            rect: RECT {
+                left: right - gear_hit,
+                top: gear_top,
+                right,
+                bottom: gear_top + gear_hit,
+            },
+            active: false,
+        });
+        let header_right = right - gear_hit - 6;
 
         match self.tab {
             CollectionTab::History => {
@@ -343,7 +415,7 @@ impl CollectionWindowState {
                     (BTN_MOVE_DOWN, "Down", 58),
                     (BTN_MOVE_UP, "Up", 48),
                 ];
-                let mut cur_right = right;
+                let mut cur_right = header_right;
                 for (id, label, w) in specs {
                     self.buttons.push(UiButton {
                         id,
@@ -400,7 +472,7 @@ impl CollectionWindowState {
                     });
                     self.buttons.push(UiButton {
                         id: BTN_CLEAR_SEL,
-                        label: "Clear Sel".to_string(),
+                        label: "Deselect".to_string(),
                         rect: RECT {
                             left: right - 116 - 8 - 144 - 8 - 76,
                             top: bar_y,
@@ -412,7 +484,7 @@ impl CollectionWindowState {
                 } else {
                     self.buttons.push(UiButton {
                         id: BTN_SAVE_PNG,
-                        label: "Save PNG...".to_string(),
+                        label: "Save PNG".to_string(),
                         rect: RECT {
                             left: right - 96,
                             top: bar_y,
@@ -463,7 +535,7 @@ impl CollectionWindowState {
                         self.layout == BatchLayout::SmartGrid,
                     ),
                 ];
-                let mut cur_right = right;
+                let mut cur_right = header_right;
                 for (id, label, w, active) in specs {
                     self.buttons.push(UiButton {
                         id,
@@ -950,6 +1022,8 @@ impl CollectionWindowState {
                 }
             }
             BTN_COMBINE_COPY | BTN_COMBINE_SAVE => self.combine(hwnd, btn_id == BTN_COMBINE_SAVE),
+            BTN_SETTINGS => post_batch_action(self.owner_hwnd, BATCH_UI_OPEN_SETTINGS),
+            BTN_BATCH_COUNT => post_batch_action(self.owner_hwnd, BATCH_UI_OPEN_BATCH_LIMIT),
             _ => {}
         }
         self.clamp_scroll();
@@ -979,7 +1053,7 @@ impl CollectionWindowState {
         FillRect(mem_dc, &full, bg_brush);
         let _ = DeleteObject(bg_brush);
 
-        let sb_brush = CreateSolidBrush(self.theme.surface);
+        let sb_brush = CreateSolidBrush(self.theme.bg);
         let sb_rect = RECT {
             left: 0,
             top: HEADER_H,
@@ -1017,8 +1091,9 @@ impl CollectionWindowState {
                 (1, 1, 1)
             };
             let size = pv.bytes.map_or_else(|| "?".into(), |n| n.to_string());
+            let captures = if count == 1 { "capture" } else { "captures" };
             let mut summary: Vec<_> = format!(
-                "{}×{}  •  {size} B PNG  •  {count} captures  •  Page {index}/{total}",
+                "{}×{}  •  {size} B PNG  •  {count} {captures}  •  Page {index}/{total}",
                 pv.w, pv.h
             )
             .encode_utf16()
@@ -1080,9 +1155,25 @@ impl CollectionWindowState {
             let _ = SetTextColor(mem_dc, self.theme.text_secondary);
             let mut empty_r = pv_rect;
             let msg_str = match self.tab {
-                CollectionTab::History => "No captures in history yet.",
-                CollectionTab::Batch => "Active batch is empty. Press Win+Shift+A to append.",
+                CollectionTab::History => "No captures in history yet",
+                CollectionTab::Batch if !self.batch.borrow().is_empty() => "Preview unavailable",
+                CollectionTab::Batch => "No captures in this batch yet",
             };
+            let icon = if self.tab == CollectionTab::Batch {
+                super::icons::ICON_LAYOUT_GRID
+            } else {
+                super::icons::ICON_EYE
+            };
+            super::icons::draw_tabler_icon(
+                mem_dc,
+                icon,
+                (pv_rect.left + pv_rect.right) / 2 - 12,
+                (pv_rect.top + pv_rect.bottom) / 2 - 26,
+                24,
+                2,
+                self.theme.text_secondary,
+            );
+            empty_r.top += 30;
             let mut empty_t: Vec<u16> = msg_str.encode_utf16().collect();
             let _ = DrawTextW(
                 mem_dc,
@@ -1115,41 +1206,91 @@ impl CollectionWindowState {
         // Draw buttons
         let old_f = SelectObject(mem_dc, self.font_regular);
         for btn in &self.buttons {
-            let hovered = self.hover_btn == Some(btn.id);
-            let fill = if btn.active || hovered {
-                self.theme.accent
+            let enabled = self.enabled(btn.id);
+            let hovered = enabled && self.hover_btn == Some(btn.id);
+            let tab = matches!(btn.id, BTN_TAB_BATCH | BTN_TAB_HISTORY);
+            if tab && btn.active {
+                let rule = RECT {
+                    left: btn.rect.left + 8,
+                    right: btn.rect.right - 8,
+                    top: HEADER_H - 2,
+                    bottom: HEADER_H,
+                };
+                let brush = CreateSolidBrush(self.theme.accent);
+                FillRect(mem_dc, &rule, brush);
+                let _ = DeleteObject(brush);
+            }
+            let highlighted =
+                enabled && !tab && (btn.active || matches!(btn.id, BTN_COPY | BTN_COMBINE_COPY));
+            if highlighted || hovered || btn.id == BTN_BATCH_COUNT {
+                let fill = if btn.id == BTN_BATCH_COUNT && !hovered {
+                    self.theme.surface_alt
+                } else {
+                    self.theme.control_fill(highlighted, hovered)
+                };
+                let border = if highlighted {
+                    self.theme.accent_border
+                } else if btn.id == BTN_BATCH_COUNT || btn.id == BTN_SETTINGS {
+                    if hovered {
+                        self.theme.accent_border
+                    } else {
+                        self.theme.border
+                    }
+                } else {
+                    fill
+                };
+                let b_brush = CreateSolidBrush(fill);
+                let b_pen = CreatePen(PS_SOLID, 1, border);
+                let ob = SelectObject(mem_dc, b_brush);
+                let op = SelectObject(mem_dc, b_pen);
+                let _ = RoundRect(
+                    mem_dc,
+                    btn.rect.left,
+                    btn.rect.top,
+                    btn.rect.right,
+                    btn.rect.bottom,
+                    UiConfig::BUTTON_RADIUS * 2,
+                    UiConfig::BUTTON_RADIUS * 2,
+                );
+                SelectObject(mem_dc, op);
+                SelectObject(mem_dc, ob);
+                let _ = DeleteObject(b_brush);
+                let _ = DeleteObject(b_pen);
+            }
+            let text_col = if !enabled {
+                self.theme.disabled_text()
+            } else if tab && !btn.active && !hovered {
+                self.theme.text_secondary
             } else {
-                self.theme.surface_alt
+                self.theme.text_primary
             };
-            let border = if btn.active {
-                self.theme.accent_border
-            } else {
-                self.theme.border
-            };
-            let b_brush = CreateSolidBrush(fill);
-            let b_pen = CreatePen(PS_SOLID, if btn.active { 2 } else { 1 }, border);
-            let ob = SelectObject(mem_dc, b_brush);
-            let op = SelectObject(mem_dc, b_pen);
-            let _ = RoundRect(
-                mem_dc,
-                btn.rect.left,
-                btn.rect.top,
-                btn.rect.right,
-                btn.rect.bottom,
-                UiConfig::BUTTON_RADIUS * 2,
-                UiConfig::BUTTON_RADIUS * 2,
-            );
-            SelectObject(mem_dc, op);
-            SelectObject(mem_dc, ob);
-            let _ = DeleteObject(b_brush);
-            let _ = DeleteObject(b_pen);
-
-            let _ = SetTextColor(
-                mem_dc,
-                if btn.active || hovered {
-                    COLORREF(0x00FFFFFF)
+            if btn.id == BTN_SETTINGS {
+                let icon_px = self.scale_px(22);
+                let ix = btn.rect.left + (btn.rect.right - btn.rect.left - icon_px) / 2;
+                let iy = btn.rect.top + (btn.rect.bottom - btn.rect.top - icon_px) / 2;
+                let icon_col = if hovered {
+                    self.theme.accent
                 } else {
                     self.theme.text_primary
+                };
+                super::icons::draw_mask_icon(
+                    mem_dc,
+                    SETTINGS_ICON_MASK,
+                    22,
+                    ix,
+                    iy,
+                    icon_px,
+                    icon_col,
+                );
+                continue;
+            }
+            let _ = SetTextColor(mem_dc, text_col);
+            SelectObject(
+                mem_dc,
+                if tab && btn.active {
+                    self.font_bold
+                } else {
+                    self.font_regular
                 },
             );
             let mut r = btn.rect;
@@ -1160,6 +1301,50 @@ impl CollectionWindowState {
                 &mut r,
                 DT_CENTER | DT_VCENTER | DT_SINGLELINE,
             );
+        }
+        if let Some(hid) = self.hover_btn {
+            if let Some(tip) = self.tooltip(hid) {
+                if let Some(hbtn) = self.buttons.iter().find(|b| b.id == hid) {
+                    let tip_w = (tip.len() as i32 * 7 + 18).max(76);
+                    let tip_h = 24;
+                    let cx = (hbtn.rect.left + hbtn.rect.right) / 2;
+                    let left = (cx - tip_w / 2).clamp(8, (w - tip_w - 8).max(8));
+                    let top = hbtn.rect.bottom + 4;
+                    let tip_rect = RECT {
+                        left,
+                        top,
+                        right: left + tip_w,
+                        bottom: top + tip_h,
+                    };
+                    let tb = CreateSolidBrush(self.theme.surface);
+                    let tp = CreatePen(PS_SOLID, 1, self.theme.border);
+                    let ob = SelectObject(mem_dc, tb);
+                    let op = SelectObject(mem_dc, tp);
+                    let _ = RoundRect(
+                        mem_dc,
+                        tip_rect.left,
+                        tip_rect.top,
+                        tip_rect.right,
+                        tip_rect.bottom,
+                        10,
+                        10,
+                    );
+                    SelectObject(mem_dc, op);
+                    SelectObject(mem_dc, ob);
+                    let _ = DeleteObject(tb);
+                    let _ = DeleteObject(tp);
+
+                    let _ = SetTextColor(mem_dc, self.theme.text_primary);
+                    let mut tr = tip_rect;
+                    let mut tw: Vec<u16> = tip.encode_utf16().collect();
+                    let _ = DrawTextW(
+                        mem_dc,
+                        &mut tw,
+                        &mut tr,
+                        DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                    );
+                }
+            }
         }
         SelectObject(mem_dc, old_f);
 
@@ -1182,11 +1367,9 @@ impl CollectionWindowState {
 
             let is_sel = self.selected_id == Some(item.id);
             let is_checked = self.checked_history_ids.contains(&item.id);
-            let card_fill = if is_sel {
-                self.theme.surface_alt
-            } else {
-                self.theme.bg
-            };
+            let card_fill = self
+                .theme
+                .control_fill(is_sel, self.hover_card == Some(item.id));
             let border_col = if is_sel {
                 self.theme.accent_border
             } else {
@@ -1237,7 +1420,7 @@ impl CollectionWindowState {
 
             if is_checked {
                 let old_f = SelectObject(mem_dc, self.font_bold);
-                let _ = SetTextColor(mem_dc, COLORREF(0x00FFFFFF));
+                let _ = SetTextColor(mem_dc, self.theme.accent_text);
                 let mut cr = chk_rect;
                 let mut mark: Vec<u16> = "✓".encode_utf16().collect();
                 let _ = DrawTextW(
@@ -1348,7 +1531,10 @@ impl CollectionWindowState {
                 continue;
             }
 
-            let c_brush = CreateSolidBrush(self.theme.bg);
+            let c_brush = CreateSolidBrush(
+                self.theme
+                    .control_fill(false, self.hover_card == Some(item.id)),
+            );
             let c_pen = CreatePen(PS_SOLID, 1, self.theme.border);
             let ob = SelectObject(mem_dc, c_brush);
             let op = SelectObject(mem_dc, c_pen);
@@ -1606,6 +1792,7 @@ unsafe extern "system" fn collection_wnd_proc(
         let st = &mut *(cs.lpCreateParams as *mut CollectionWindowState);
         st.client_w = r.right - r.left;
         st.client_h = r.bottom - r.top;
+        st.dpi = windows::Win32::UI::HiDpi::GetDpiForWindow(hwnd).max(96);
         st.rebuild_layout();
         return LRESULT(0);
     }
@@ -1653,6 +1840,15 @@ unsafe extern "system" fn collection_wnd_proc(
             let _ = InvalidateRect(hwnd, None, false);
             LRESULT(0)
         }
+        0x02E0 /* WM_DPICHANGED */ => {
+            let new_dpi = (wparam.0 & 0xFFFF) as u32;
+            if new_dpi >= 96 {
+                state.dpi = new_dpi;
+                state.rebuild_layout();
+                let _ = InvalidateRect(hwnd, None, false);
+            }
+            LRESULT(0)
+        }
         WM_PAINT => {
             state.paint(hwnd);
             LRESULT(0)
@@ -1674,13 +1870,26 @@ unsafe extern "system" fn collection_wnd_proc(
                 .buttons
                 .iter()
                 .find(|b| {
-                    pt.x >= b.rect.left
+                    state.enabled(b.id)
+                        && pt.x >= b.rect.left
                         && pt.x < b.rect.right
                         && pt.y >= b.rect.top
                         && pt.y < b.rect.bottom
                 })
                 .map(|b| b.id);
-            if hit != state.hover_btn {
+            let card = state
+                .card_rects
+                .iter()
+                .find(|(_, r, _)| {
+                    pt.y >= HEADER_H
+                        && pt.x >= r.left
+                        && pt.x < r.right
+                        && pt.y >= r.top
+                        && pt.y < r.bottom
+                })
+                .map(|c| c.0);
+            if hit != state.hover_btn || card != state.hover_card {
+                state.hover_card = card;
                 state.hover_btn = hit;
                 let _ = InvalidateRect(hwnd, None, false);
             }
@@ -1706,7 +1915,8 @@ unsafe extern "system" fn collection_wnd_proc(
                 .buttons
                 .iter()
                 .find(|b| {
-                    pt.x >= b.rect.left
+                    state.enabled(b.id)
+                        && pt.x >= b.rect.left
                         && pt.x < b.rect.right
                         && pt.y >= b.rect.top
                         && pt.y < b.rect.bottom
@@ -1791,4 +2001,77 @@ fn save_all_uses_ordered_png_names_and_never_overwrites() {
         );
     }
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn collection_header_exposes_settings_gear_and_clickable_batch_count() {
+    let root = std::env::temp_dir().join(format!(
+        "ezsnip-col-hdr-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let collection = Rc::new(RefCell::new(
+        SessionCollection::open_or_create(root.join("history"), 4, 64, 64, None).unwrap(),
+    ));
+    let batch = Rc::new(RefCell::new(
+        BatchStore::open_or_create(root.join("batches")).unwrap(),
+    ));
+    let mut state = CollectionWindowState::new(
+        HWND::default(),
+        collection,
+        batch,
+        Rc::new(RefCell::new(None)),
+        BatchLayout::SmartGrid,
+        15,
+        CollectionTab::Batch,
+        Theme::dark(),
+        None,
+    );
+    state.client_w = 1000;
+    state.client_h = 660;
+    state.rebuild_layout();
+
+    let gear = state.buttons.iter().find(|b| b.id == BTN_SETTINGS).unwrap();
+    let count = state
+        .buttons
+        .iter()
+        .find(|b| b.id == BTN_BATCH_COUNT)
+        .unwrap();
+    assert_eq!(count.label, "0/15");
+    assert_eq!(state.tooltip(BTN_SETTINGS), Some("Settings"));
+    assert_eq!(
+        state.tooltip(BTN_BATCH_COUNT),
+        Some("Change active batch limit")
+    );
+    assert!(gear.rect.right <= 1000);
+    assert_eq!(gear.rect.right - gear.rect.left, 36);
+    assert_eq!(gear.rect.bottom - gear.rect.top, 36);
+    assert_eq!(state.scale_px(22), 22);
+    assert_eq!(SETTINGS_ICON_MASK.len(), 22 * 22);
+    assert!(SETTINGS_ICON_MASK.iter().any(|&a| a > 0));
+    assert!(state.enabled(BTN_SETTINGS));
+    assert!(state.enabled(BTN_BATCH_COUNT));
+
+    state.dpi = 120;
+    state.rebuild_layout();
+    let gear_125 = state.buttons.iter().find(|b| b.id == BTN_SETTINGS).unwrap();
+    assert_eq!(gear_125.rect.right - gear_125.rect.left, 45);
+    assert_eq!(gear_125.rect.bottom - gear_125.rect.top, 45);
+    assert_eq!(state.scale_px(22), 28);
+
+    state.batch_limit = 22;
+    state.rebuild_layout();
+    assert_eq!(
+        state
+            .buttons
+            .iter()
+            .find(|b| b.id == BTN_BATCH_COUNT)
+            .unwrap()
+            .label,
+        "0/22"
+    );
+    let _ = std::fs::remove_dir_all(root);
 }
