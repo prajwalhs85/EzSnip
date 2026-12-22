@@ -13,8 +13,8 @@ RebootMode=N
 InstallPrompt=
 DisplayLicense=
 FinishMessage=
-TargetName=dist\1.1.0\EzSnip-1.1.0-Setup.exe
-FriendlyName=EzSnip v1.1.0 Setup
+TargetName=dist\1.1.1\EzSnip-1.1.1-Setup.exe
+FriendlyName=EzSnip v1.1.1 Setup
 AppLaunched=powershell.exe -NoProfile -ExecutionPolicy Bypass -File install.ps1
 PostInstallCmd=<None>
 AdminQuietInstCmd=
@@ -27,7 +27,7 @@ FILE2="uninstall.ps1"
 FILE3="uninstall.cmd"
 FILE4="THIRD_PARTY_NOTICES.txt"
 [SourceFiles]
-SourceFiles0=dist\1.1.0\staging\
+SourceFiles0=dist\1.1.1\staging\
 [SourceFiles0]
 %FILE0%=
 %FILE1%=

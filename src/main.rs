@@ -152,11 +152,10 @@ impl AppState {
             log_error("tray", e);
         })?;
 
-        let settings = AppSettings::load(&AppSettings::default_path());
-        if settings.launch_at_startup {
-            if let Err(e) = settings::sync_windows_startup(true) {
-                log_error("startup", &format!("Failed to sync Windows startup: {e}"));
-            }
+        let settings_path = AppSettings::default_path();
+        let settings = AppSettings::load(&settings_path);
+        if let Err(e) = settings::sync_windows_startup(settings.launch_at_startup) {
+            log_error("startup", &format!("Failed to sync Windows startup: {e}"));
         }
 
         let (hook, hotkey_available) =
@@ -906,8 +905,16 @@ fn show_about(hwnd: HWND) {
     }
 }
 
+fn should_activate_existing_instance<I, S>(args: I) -> bool
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    !args.into_iter().any(|a| a.as_ref() == "--minimized")
+}
+
 fn activate_existing_instance() {
-    if std::env::args().any(|a| a == "--minimized") {
+    if !should_activate_existing_instance(std::env::args()) {
         return;
     }
     let class_name = to_wide_null(TRAY_WINDOW_CLASS);
@@ -1160,7 +1167,7 @@ unsafe extern "system" fn main_wnd_proc(
 
 #[cfg(test)]
 mod tests {
-    use super::should_accept_compose_result;
+    use super::{should_accept_compose_result, should_activate_existing_instance};
 
     #[test]
     fn stale_compose_worker_results_are_rejected_after_reset_or_newer_job() {
@@ -1169,6 +1176,15 @@ mod tests {
         assert!(!should_accept_compose_result(6, 10, 5, 10));
         // Stale batch generation (e.g. New Batch or Undo occurred while worker was in flight)
         assert!(!should_accept_compose_result(5, 11, 5, 10));
+    }
+
+    #[test]
+    fn minimized_launch_suppresses_existing_instance_activation() {
+        assert!(should_activate_existing_instance(["EzSnip.exe"]));
+        assert!(!should_activate_existing_instance([
+            "EzSnip.exe",
+            "--minimized"
+        ]));
     }
 }
 #[cfg(test)]

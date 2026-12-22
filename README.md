@@ -4,29 +4,29 @@
   <p><strong>Lightweight Windows 11 screenshot utility that combines multiple captures into AI-readable images.</strong></p>
 
   <p>
-    <a href="https://github.com/prajwalhs85/EzSnip/releases/tag/v1.1.0"><img src="https://img.shields.io/badge/Version-v1.1.0-F97316?style=for-the-badge" alt="Version v1.1.0" /></a>
+    <a href="https://github.com/prajwalhs85/EzSnip/releases/tag/v1.1.1"><img src="https://img.shields.io/badge/Version-v1.1.1-F97316?style=for-the-badge" alt="Version v1.1.1" /></a>
     <img src="https://img.shields.io/badge/Windows-11%20x64-0078D4?style=for-the-badge" alt="Windows 11 x64" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge" alt="MIT License" /></a>
   </p>
 
   <p>
-    <a href="https://github.com/prajwalhs85/EzSnip/releases/download/v1.1.0/EzSnip-1.1.0-Setup.exe"><img src="https://img.shields.io/badge/Download-Windows%20Installer%20(.exe)-F97316?style=for-the-badge" alt="Download Windows Installer" /></a>
-    <a href="https://github.com/prajwalhs85/EzSnip/releases/download/v1.1.0/EzSnip-v1.1.0-win64-portable.zip"><img src="https://img.shields.io/badge/Download-Portable%20ZIP-1E293B?style=for-the-badge" alt="Download Portable ZIP" /></a>
-    <a href="https://github.com/prajwalhs85/EzSnip/releases/download/v1.1.0/SHA256SUMS.txt"><img src="https://img.shields.io/badge/Verify-SHA256SUMS.txt-334155?style=for-the-badge" alt="SHA256 Checksums" /></a>
+    <a href="https://github.com/prajwalhs85/EzSnip/releases/download/v1.1.1/EzSnip-1.1.1-Setup.exe"><img src="https://img.shields.io/badge/Download-Windows%20Installer%20(.exe)-F97316?style=for-the-badge" alt="Download Windows Installer" /></a>
+    <a href="https://github.com/prajwalhs85/EzSnip/releases/download/v1.1.1/EzSnip-v1.1.1-win64-portable.zip"><img src="https://img.shields.io/badge/Download-Portable%20ZIP-1E293B?style=for-the-badge" alt="Download Portable ZIP" /></a>
+    <a href="https://github.com/prajwalhs85/EzSnip/releases/download/v1.1.1/SHA256SUMS.txt"><img src="https://img.shields.io/badge/Verify-SHA256SUMS.txt-334155?style=for-the-badge" alt="SHA256 Checksums" /></a>
   </p>
 
   <p>
     <a href="https://prajwalhs85.github.io/EzSnip/">Project Website</a> &bull;
-    <a href="https://github.com/prajwalhs85/EzSnip/releases/tag/v1.1.0">Release Notes</a> &bull;
+    <a href="https://github.com/prajwalhs85/EzSnip/releases/tag/v1.1.1">Release Notes</a> &bull;
     <a href="PRIVACY.md">Privacy Policy</a>
   </p>
 </div>
 
 > [!NOTE]
-> **Windows SmartScreen Notice (Unsigned Installer):** `EzSnip-1.1.0-Setup.exe` is currently unsigned, so Windows Defender SmartScreen may display an "Unknown publisher" prompt. Do **not** disable SmartScreen—verify the download against [SHA256SUMS.txt](https://github.com/prajwalhs85/EzSnip/releases/download/v1.1.0/SHA256SUMS.txt) first:
+> **Windows SmartScreen Notice (Unsigned Installer):** `EzSnip-1.1.1-Setup.exe` is currently unsigned, so Windows Defender SmartScreen may display an "Unknown publisher" prompt. Do **not** disable SmartScreen—verify the download against [SHA256SUMS.txt](https://github.com/prajwalhs85/EzSnip/releases/download/v1.1.1/SHA256SUMS.txt) first:
 >
 > ```powershell
-> Get-FileHash .\EzSnip-1.1.0-Setup.exe -Algorithm SHA256
+> Get-FileHash .\EzSnip-1.1.1-Setup.exe -Algorithm SHA256
 > ```
 >
 > Once the hash matches, click **More info** &rarr; **Run anyway** in the SmartScreen prompt.
@@ -71,9 +71,9 @@
 | `Esc` / Right-Click | Overlay | Cancel without modifying batch or clipboard |
 
 ## Installation & Configuration
-- **Installer (`EzSnip-1.1.0-Setup.exe`)**: User-level install to `%LOCALAPPDATA%\Programs\EzSnip` (no admin required) with Start Menu shortcut, silent tray startup (`--minimized`) enabled by default, and a history-preserving uninstaller that removes startup registration.
-- **Portable (`EzSnip-v1.1.0-win64-portable.zip`)**: Extract and run `EzSnip.exe` directly.
-- **Settings**: Click the **Settings** gear icon (or the clickable batch count pill) in Collection, or right-click the system tray icon &rarr; **Settings...** to configure Appearance (System/Dark/Light, accent swatches, HEX input), shortcuts, quality profile (`Balanced`, `AI Readability`, `Original`, `Compact`), max PNG size (`5–128 MB`), toast duration, history retention, batch limit (`1–30`), and silent Windows startup.
+- **Installer (`EzSnip-1.1.1-Setup.exe`)**: User-level install to `%LOCALAPPDATA%\Programs\EzSnip` (no admin required) with Start Menu shortcut, silent tray startup (`--minimized`) enabled by default on fresh installations while preserving explicit existing preferences (including disabled startup) and single-instance behavior, plus a history-preserving uninstaller that removes startup registration.
+- **Portable (`EzSnip-v1.1.1-win64-portable.zip`)**: Extract and run `EzSnip.exe` directly.
+- **Settings**: Click the **Settings** gear icon (or the clickable batch count pill) in Collection, or right-click the system tray icon &rarr; **Settings...** to configure Appearance (System/Dark/Light, accent swatches, HEX input), shortcuts, quality profile (`Balanced`, `AI Readability`, `Original`, `Compact`), max PNG size (`5–128 MB`), toast duration, history retention, batch limit (`1–30`, default `10`), and silent Windows startup.
 
 ## Privacy
 EzSnip runs **100% offline** with zero telemetry, zero network requests, and no keystroke logging. See [PRIVACY.md](PRIVACY.md).

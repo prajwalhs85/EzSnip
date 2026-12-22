@@ -460,7 +460,7 @@ fn main() {
     generate_tabler_icons(&out_dir);
     generate_toolbar_masks(&out_dir);
 
-    let pkg_ver = env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "1.0.4".to_string());
+    let pkg_ver = env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "1.1.1".to_string());
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())

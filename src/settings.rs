@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use windows::core::PCWSTR;
 use windows::Win32::System::Registry::{
-    RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER,
+    RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegSetValueExW, HKEY, HKEY_CURRENT_USER,
     KEY_SET_VALUE, REG_SZ,
 };
 
@@ -280,28 +280,46 @@ impl AppSettings {
     }
 }
 
+pub fn format_startup_command(exe: &Path) -> String {
+    format!("\"{}\" --minimized", exe.display())
+}
+
 /// Registers or removes EzSnip from user-level Windows startup (`HKCU\...\Run`).
 pub fn sync_windows_startup(enabled: bool) -> Result<(), String> {
     let subkey = to_wide_null(r"Software\Microsoft\Windows\CurrentVersion\Run");
     let value_name = to_wide_null("EzSnip");
 
+    // Prefer the per-user installation when a portable copy is also running.
+    let command = if enabled {
+        let installed = std::env::var_os("LOCALAPPDATA")
+            .map(|base| PathBuf::from(base).join(r"Programs\EzSnip\EzSnip.exe"));
+        let exe = match installed.filter(|path| path.is_file()) {
+            Some(path) => path,
+            None => std::env::current_exe().map_err(|e| e.to_string())?,
+        };
+        Some(to_wide_null(&format_startup_command(&exe)))
+    } else {
+        None
+    };
+
     unsafe {
         let mut hkey = HKEY::default();
-        let open_res = RegOpenKeyExW(
+        let open_res = RegCreateKeyExW(
             HKEY_CURRENT_USER,
             PCWSTR(subkey.as_ptr()),
             0,
+            PCWSTR::null(),
+            Default::default(),
             KEY_SET_VALUE,
+            None,
             &mut hkey,
+            None,
         );
         if open_res.is_err() {
-            return Err(format!("RegOpenKeyExW failed: {:?}", open_res));
+            return Err(format!("RegCreateKeyExW failed: {:?}", open_res));
         }
 
-        let res = if enabled {
-            let exe = std::env::current_exe().map_err(|e| format!("current_exe failed: {e}"))?;
-            let cmd = format!("\"{}\" --minimized", exe.display());
-            let cmd_wide = to_wide_null(&cmd);
+        let res = if let Some(cmd_wide) = command {
             let byte_len = (cmd_wide.len() * std::mem::size_of::<u16>()) as u32;
             let bytes =
                 std::slice::from_raw_parts(cmd_wide.as_ptr() as *const u8, byte_len as usize);
@@ -312,8 +330,12 @@ pub fn sync_windows_startup(enabled: bool) -> Result<(), String> {
                 Err(format!("RegSetValueExW failed: {:?}", set_res))
             }
         } else {
-            let _ = RegDeleteValueW(hkey, PCWSTR(value_name.as_ptr()));
-            Ok(())
+            let result = RegDeleteValueW(hkey, PCWSTR(value_name.as_ptr()));
+            if result.is_ok() || result == windows::Win32::Foundation::ERROR_FILE_NOT_FOUND {
+                Ok(())
+            } else {
+                Err(format!("RegDeleteValueW failed: {result:?}"))
+            }
         };
 
         let _ = RegCloseKey(hkey);
@@ -345,6 +367,10 @@ mod tests {
         assert!(AppSettings::default().launch_at_startup);
         assert!(AppSettings::parse("intercept_win_shift_a=true").launch_at_startup);
         assert!(!AppSettings::parse("launch_at_startup=false").launch_at_startup);
+        assert_eq!(
+            format_startup_command(Path::new(r"C:\Program Files\EzSnip\EzSnip.exe")),
+            r#""C:\Program Files\EzSnip\EzSnip.exe" --minimized"#
+        );
     }
 
     #[test]

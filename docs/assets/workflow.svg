@@ -1,47 +1,47 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 200" width="840" height="200" role="img" aria-label="Capture, Combine, Share workflow illustration">
   <defs>
     <linearGradient id="cardBg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1E242D"/>
-      <stop offset="100%" stop-color="#151921"/>
+      <stop offset="0%" stop-color="#141414"/>
+      <stop offset="100%" stop-color="#101010"/>
     </linearGradient>
     <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#0078D4"/>
-      <stop offset="100%" stop-color="#38BDF8"/>
+      <stop offset="0%" stop-color="#F97316"/>
+      <stop offset="100%" stop-color="#FB923C"/>
     </linearGradient>
   </defs>
 
-  <rect width="840" height="200" rx="18" fill="#0F131A"/>
+  <rect width="840" height="200" rx="18" fill="#080808" stroke="#2A2A2A" stroke-width="1"/>
 
   <!-- Step 1: Capture -->
-  <rect x="28" y="28" width="220" height="144" rx="14" fill="url(#cardBg)" stroke="#2E3746" stroke-width="1.5"/>
-  <rect x="48" y="46" width="36" height="36" rx="10" fill="#0078D4" fill-opacity="0.22" stroke="#38BDF8" stroke-width="1.5"/>
-  <path d="M58 60v-4h4M70 56h4v4M58 68v4h4M70 72h4v-4" stroke="#38BDF8" stroke-width="2" stroke-linecap="round" fill="none"/>
-  <text x="48" y="108" fill="#F5F7FA" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700">1. Capture</text>
-  <text x="48" y="130" fill="#A6B0C0" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">Press Win+Shift+A to snip</text>
-  <text x="48" y="148" fill="#A6B0C0" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">Region, Window, or Screen.</text>
+  <rect x="28" y="28" width="220" height="144" rx="14" fill="url(#cardBg)" stroke="#2A2A2A" stroke-width="1.5"/>
+  <rect x="48" y="46" width="36" height="36" rx="10" fill="#F97316" fill-opacity="0.18" stroke="#F97316" stroke-width="1.5"/>
+  <path d="M58 60v-4h4M70 56h4v4M58 68v4h4M70 72h4v-4" stroke="#FB923C" stroke-width="2" stroke-linecap="round" fill="none"/>
+  <text x="48" y="108" fill="#FAFAFA" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700">1. Capture</text>
+  <text x="48" y="130" fill="#A1A1AA" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">Press Win+Shift+A to snip</text>
+  <text x="48" y="148" fill="#A1A1AA" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">Region, Window, or Screen.</text>
 
   <!-- Arrow 1 -->
   <path d="M262 100h36m-8-7l8 7-8 7" stroke="url(#accentGrad)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
 
   <!-- Step 2: Combine -->
-  <rect x="310" y="28" width="220" height="144" rx="14" fill="url(#cardBg)" stroke="#2E3746" stroke-width="1.5"/>
-  <rect x="330" y="46" width="36" height="36" rx="10" fill="#0078D4" fill-opacity="0.22" stroke="#38BDF8" stroke-width="1.5"/>
-  <rect x="338" y="54" width="8" height="8" rx="1.5" stroke="#38BDF8" stroke-width="1.8" fill="none"/>
-  <rect x="350" y="54" width="8" height="8" rx="1.5" stroke="#38BDF8" stroke-width="1.8" fill="none"/>
-  <rect x="338" y="66" width="8" height="8" rx="1.5" stroke="#38BDF8" stroke-width="1.8" fill="none"/>
-  <rect x="350" y="66" width="8" height="8" rx="1.5" stroke="#38BDF8" stroke-width="1.8" fill="none"/>
-  <text x="330" y="108" fill="#F5F7FA" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700">2. Combine</text>
-  <text x="330" y="130" fill="#A6B0C0" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">Auto-arranges into Smart Grid,</text>
-  <text x="330" y="148" fill="#A6B0C0" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">Vertical, or Horizontal pages.</text>
+  <rect x="310" y="28" width="220" height="144" rx="14" fill="url(#cardBg)" stroke="#2A2A2A" stroke-width="1.5"/>
+  <rect x="330" y="46" width="36" height="36" rx="10" fill="#F97316" fill-opacity="0.18" stroke="#F97316" stroke-width="1.5"/>
+  <rect x="338" y="54" width="8" height="8" rx="1.5" stroke="#FB923C" stroke-width="1.8" fill="none"/>
+  <rect x="350" y="54" width="8" height="8" rx="1.5" stroke="#FB923C" stroke-width="1.8" fill="none"/>
+  <rect x="338" y="66" width="8" height="8" rx="1.5" stroke="#FB923C" stroke-width="1.8" fill="none"/>
+  <rect x="350" y="66" width="8" height="8" rx="1.5" stroke="#FB923C" stroke-width="1.8" fill="none"/>
+  <text x="330" y="108" fill="#FAFAFA" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700">2. Combine</text>
+  <text x="330" y="130" fill="#A1A1AA" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">Auto-arranges into Smart Grid,</text>
+  <text x="330" y="148" fill="#A1A1AA" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">Vertical, or Horizontal pages.</text>
 
   <!-- Arrow 2 -->
   <path d="M544 100h36m-8-7l8 7-8 7" stroke="url(#accentGrad)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
 
   <!-- Step 3: Share -->
-  <rect x="592" y="28" width="220" height="144" rx="14" fill="url(#cardBg)" stroke="#2E3746" stroke-width="1.5"/>
-  <rect x="612" y="46" width="36" height="36" rx="10" fill="#22C55E" fill-opacity="0.2" stroke="#4ADE80" stroke-width="1.5"/>
+  <rect x="592" y="28" width="220" height="144" rx="14" fill="url(#cardBg)" stroke="#2A2A2A" stroke-width="1.5"/>
+  <rect x="612" y="46" width="36" height="36" rx="10" fill="#22C55E" fill-opacity="0.18" stroke="#4ADE80" stroke-width="1.5"/>
   <path d="M630 56v12m-5-5l5 5 5-5M622 72h16" stroke="#4ADE80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-  <text x="612" y="108" fill="#F5F7FA" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700">3. Share</text>
-  <text x="612" y="130" fill="#A6B0C0" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">Copied to clipboard instantly</text>
-  <text x="612" y="148" fill="#A6B0C0" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">or saved as lossless PNG.</text>
+  <text x="612" y="108" fill="#FAFAFA" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700">3. Share</text>
+  <text x="612" y="130" fill="#A1A1AA" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">Copied to clipboard instantly</text>
+  <text x="612" y="148" fill="#A1A1AA" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">or saved as lossless PNG.</text>
 </svg>

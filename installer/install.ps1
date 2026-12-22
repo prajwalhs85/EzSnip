@@ -31,7 +31,7 @@ $sc.Save()
 
 New-Item -Path $uninstKey -Force | Out-Null
 Set-ItemProperty -Path $uninstKey -Name "DisplayName" -Value "EzSnip"
-Set-ItemProperty -Path $uninstKey -Name "DisplayVersion" -Value "1.1.0"
+Set-ItemProperty -Path $uninstKey -Name "DisplayVersion" -Value "1.1.1"
 Set-ItemProperty -Path $uninstKey -Name "Publisher" -Value "EzSnip"
 Set-ItemProperty -Path $uninstKey -Name "InstallLocation" -Value $installDir
 Set-ItemProperty -Path $uninstKey -Name "DisplayIcon" -Value $exePath
@@ -42,20 +42,24 @@ Set-ItemProperty -Path $uninstKey -Name "NoRepair" -Value 1 -Type DWord
 $settingsFile = Join-Path (Join-Path $env:LOCALAPPDATA "EzSnip") "settings.ini"
 $startupExplicitlyDisabled = $false
 if (Test-Path $settingsFile) {
-    $rawSettings = Get-Content -Path $settingsFile -ErrorAction SilentlyContinue
+    $rawSettings = Get-Content -LiteralPath $settingsFile -ErrorAction Stop
     if ($rawSettings -match '^\s*launch_at_startup\s*=\s*false\s*$') {
         $startupExplicitlyDisabled = $true
     }
 }
 
-if ($LaunchAtStartup -or (-not $startupExplicitlyDisabled)) {
-    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "EzSnip" -Value "`"$exePath`" --minimized"
+$runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+if (-not $startupExplicitlyDisabled) {
+    if (-not (Test-Path $runKey)) { New-Item -Path $runKey | Out-Null }
+    Set-ItemProperty -Path $runKey -Name "EzSnip" -Value "`"$exePath`" --minimized"
+} else {
+    Remove-ItemProperty -Path $runKey -Name "EzSnip" -ErrorAction SilentlyContinue
 }
 
 if (-not $Silent) {
     Add-Type -AssemblyName System.Windows.Forms
     $res = [System.Windows.Forms.MessageBox]::Show(
-        "EzSnip v1.1.0 installed to:`n$installDir`n`nLaunch EzSnip silently in the system tray now?",
+        "EzSnip v1.1.1 installed to:`n$installDir`n`nLaunch EzSnip silently in the system tray now?",
         "EzSnip Setup",
         [System.Windows.Forms.MessageBoxButtons]::YesNo,
         [System.Windows.Forms.MessageBoxIcon]::Information
